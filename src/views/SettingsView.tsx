@@ -43,7 +43,9 @@ import {
   CloudDownload,
   Key,
   Globe,
-  ChevronDown
+  ChevronDown,
+  Sun,
+  Moon
 } from 'lucide-react';
 import {
   DEFAULT_SUPABASE_URL,
@@ -54,9 +56,16 @@ import {
 interface Props {
   settings: StoreSettings;
   onSettingsUpdated: (newSettings: StoreSettings) => void;
+  isDarkMode?: boolean;
+  setIsDarkMode?: (val: boolean) => void;
 }
 
-export const SettingsView: React.FC<Props> = ({ settings, onSettingsUpdated }) => {
+export const SettingsView: React.FC<Props> = ({
+  settings,
+  onSettingsUpdated,
+  isDarkMode = false,
+  setIsDarkMode,
+}) => {
   // Store form state
   const [shopName, setShopName] = useState(settings.shopName);
   const [tagline, setTagline] = useState(settings.tagline || '');
@@ -386,6 +395,78 @@ Developer       : This app made by Nahata Software's
 
       {/* Main Settings Form */}
       <form onSubmit={handleSaveSettings} className="space-y-6">
+        {/* App Appearance & Theme Selection Card */}
+        <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b pb-3 border-slate-100 dark:border-slate-700">
+            <div className="flex items-center gap-2">
+              <Sun className="w-4 h-4 text-amber-500" />
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm">
+                App Appearance & Theme (ऐप थीम)
+              </h3>
+            </div>
+            <span className="text-[11px] font-semibold text-kirana-700 dark:text-kirana-400">
+              {isDarkMode ? '🌙 Dark Mode Active' : '☀️ Light Mode Active'}
+            </span>
+          </div>
+
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Choose your preferred display theme. Light theme is optimized for bright grocery shop environments, while dark theme saves battery at night.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {/* Light Theme Option */}
+            <button
+              type="button"
+              onClick={() => setIsDarkMode?.(false)}
+              className={`p-4 rounded-xl border-2 text-left flex items-start gap-3.5 transition-all ${
+                !isDarkMode
+                  ? 'border-kirana-600 bg-kirana-50/70 text-slate-900 shadow-sm ring-1 ring-kirana-500/30'
+                  : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 shadow-xs">
+                <Sun className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white">Light Theme (लाइट थीम)</span>
+                  {!isDarkMode && (
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-kirana-600 text-white">Active</span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Crisp white surfaces, high contrast, clean day mode for counter billing.
+                </p>
+              </div>
+            </button>
+
+            {/* Dark Theme Option */}
+            <button
+              type="button"
+              onClick={() => setIsDarkMode?.(true)}
+              className={`p-4 rounded-xl border-2 text-left flex items-start gap-3.5 transition-all ${
+                isDarkMode
+                  ? 'border-kirana-500 bg-slate-900 text-white shadow-sm ring-1 ring-kirana-500/30'
+                  : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <div className="w-10 h-10 rounded-xl bg-slate-800 text-indigo-400 flex items-center justify-center shrink-0 shadow-xs border border-slate-700">
+                <Moon className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white">Dark Theme (डार्क थीम)</span>
+                  {isDarkMode && (
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-kirana-600 text-white">Active</span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Deep dark green &amp; slate, easier on the eyes during evening shifts.
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
         {/* Shop Information Card */}
         <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
           <div className="flex items-center gap-2 border-b pb-3 border-slate-100 dark:border-slate-700">

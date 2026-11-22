@@ -19,7 +19,11 @@ import { DownloadCloud, X, CheckCircle2 } from 'lucide-react';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    const saved = localStorage.getItem('kirana_theme');
+    if (saved !== null) return saved === 'dark';
+    return false; // Default to Light Mode
+  });
   const [activeReceiptInvoice, setActiveReceiptInvoice] = useState<Invoice | null>(null);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
 
@@ -103,12 +107,14 @@ export function App() {
     };
   }, []);
 
-  // Theme effect
+  // Theme effect: persist & update root <html> class
   useEffect(() => {
     if (isDarkMode) {
       document.documentElement.classList.add('dark');
+      localStorage.setItem('kirana_theme', 'dark');
     } else {
       document.documentElement.classList.remove('dark');
+      localStorage.setItem('kirana_theme', 'light');
     }
   }, [isDarkMode]);
 
@@ -301,6 +307,8 @@ export function App() {
             {activeTab === 'settings' && (
               <SettingsView
                 settings={settings}
+                isDarkMode={isDarkMode}
+                setIsDarkMode={setIsDarkMode}
                 onSettingsUpdated={(newSet) => {
                   // Settings auto-update via Dexie live query
                 }}
