@@ -20,7 +20,9 @@ import {
   Calendar,
   Layers,
   ChevronRight,
-  RotateCcw
+  RotateCcw,
+  ShieldCheck,
+  Sparkles
 } from 'lucide-react';
 import {
   AreaChart,
@@ -252,8 +254,42 @@ export const DashboardView: React.FC<Props> = ({
         <div className="absolute -right-12 -bottom-12 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none" />
       </div>
 
+      {/* Featured Teaser Banner: Kirana Credit Score (CIBIL) - Coming Soon */}
+      <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 rounded-2xl p-4 sm:p-5 text-white shadow-md border border-indigo-700/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-cyan-500 p-0.5 shadow-lg shadow-emerald-500/20 shrink-0 flex items-center justify-center">
+            <div className="w-full h-full rounded-[14px] bg-slate-950 flex items-center justify-center">
+              <ShieldCheck className="w-6 h-6 text-emerald-400" />
+            </div>
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40 uppercase tracking-wider">
+                New Update Coming Soon • नया अपडेट जल्द आ रहा है
+              </span>
+              <span className="text-[11px] text-indigo-300 font-semibold">v2.4 Beta Preview</span>
+            </div>
+            <h3 className="text-sm sm:text-base font-extrabold text-white mt-1">
+              Customer Credit History Based Credit Score (Kirana CIBIL)
+            </h3>
+            <p className="text-xs text-slate-300 max-w-xl">
+              Prevent udhar losses. Smart algorithm scores customer payment regularity &amp; sets safe credit limits.
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={() => setActiveTab('credit-score')}
+          className="self-start md:self-center px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white rounded-xl font-black text-xs shadow-md transition-all flex items-center gap-2 active:scale-95 shrink-0"
+        >
+          <Sparkles className="w-4 h-4 text-emerald-100" />
+          <span>Explore Scores (Preview)</span>
+          <ArrowUpRight className="w-4 h-4" />
+        </button>
+      </div>
+
       {/* Quick Action Shortcuts */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
         <button
           onClick={() => setActiveTab('pos')}
           className="flex items-center gap-3 p-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:border-kirana-500 hover:shadow-md transition-all text-left group"
@@ -329,6 +365,22 @@ export const DashboardView: React.FC<Props> = ({
           <div>
             <p className="text-xs font-bold text-slate-800 dark:text-white">Reports</p>
             <p className="text-[10px] text-slate-500 dark:text-slate-400">Export & Print</p>
+          </div>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('credit-score')}
+          className="flex items-center gap-3 p-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm hover:border-indigo-500 hover:shadow-md transition-all text-left group"
+        >
+          <div className="p-2.5 rounded-lg bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 group-hover:scale-110 transition-transform">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-1">
+              <p className="text-xs font-bold text-slate-800 dark:text-white">Credit Score</p>
+              <span className="text-[8px] bg-emerald-500 text-white px-1 py-0.2 rounded font-black">SOON</span>
+            </div>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400">Kirana CIBIL</p>
           </div>
         </button>
       </div>
@@ -418,12 +470,21 @@ export const DashboardView: React.FC<Props> = ({
             </p>
             <div className="flex items-center justify-between text-xs mt-1 text-slate-500 dark:text-slate-400">
               <span>Market credit to collect</span>
-              <button
-                onClick={() => setActiveTab('udhar')}
-                className="text-amber-700 dark:text-amber-400 font-semibold hover:underline flex items-center gap-0.5"
-              >
-                View Khata <ChevronRight className="w-3 h-3" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setActiveTab('credit-score')}
+                  className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline flex items-center gap-0.5 text-[11px]"
+                  title="Check Customer Credit Scores"
+                >
+                  Score Risk <ArrowUpRight className="w-3 h-3" />
+                </button>
+                <button
+                  onClick={() => setActiveTab('udhar')}
+                  className="text-amber-700 dark:text-amber-400 font-semibold hover:underline flex items-center gap-0.5"
+                >
+                  View Khata <ChevronRight className="w-3 h-3" />
+                </button>
+              </div>
             </div>
           </div>
           <div className="absolute bottom-0 inset-x-0 h-1 bg-amber-500" />

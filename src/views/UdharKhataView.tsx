@@ -7,6 +7,8 @@ import { formatINR, formatDate, formatDateTime } from '../utils/formatters';
 import { buildUdharReminderMessage, getWhatsAppClickUrl, getSmsClickUrl, type UdharRepaymentReceiptInfo } from '../utils/notifications';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { RepaymentReceiptModal } from '../components/RepaymentReceiptModal';
+import { calculateKiranaCreditScore } from './CreditScoreView';
+import type { ActiveTab } from '../components/Navigation';
 import {
   BookOpen,
   CreditCard,
@@ -21,14 +23,19 @@ import {
   CheckCircle,
   ArrowDownLeft,
   ArrowUpRight,
-  Share2
+  Share2,
+  ShieldCheck,
+  TrendingUp,
+  Sparkles
 } from 'lucide-react';
 
 interface Props {
   settings: StoreSettings;
+  setActiveTab?: (tab: ActiveTab) => void;
+  onInspectCreditScore?: (customerId: number) => void;
 }
 
-export const UdharKhataView: React.FC<Props> = ({ settings }) => {
+export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInspectCreditScore }) => {
   const customers = useLiveQuery(() => db.customers.toArray()) || [];
   const ledgerEntries = useLiveQuery(() => db.udharLedger.reverse().toArray()) || [];
 
@@ -74,6 +81,12 @@ export const UdharKhataView: React.FC<Props> = ({ settings }) => {
     if (!activeCustomer?.id) return [];
     return ledgerEntries.filter((e) => e.customerId === activeCustomer.id);
   }, [ledgerEntries, activeCustomer]);
+
+  // Active customer Kirana credit score
+  const activeCustomerScore = useMemo(() => {
+    if (!activeCustomer) return null;
+    return calculateKiranaCreditScore(activeCustomer, ledgerEntries);
+  }, [activeCustomer, ledgerEntries]);
 
   // Execute Repayment
   const handleConfirmRepayment = async (e: React.FormEvent) => {
@@ -288,6 +301,28 @@ export const UdharKhataView: React.FC<Props> = ({ settings }) => {
                     <p className="text-xs text-slate-500 font-mono">
                       Phone: {activeCustomer.phone} • {activeCustomer.address || 'Local customer'}
                     </p>
+                    {activeCustomerScore && (
+                      <div className="flex items-center gap-2 mt-2 flex-wrap">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black border ${activeCustomerScore.badgeBg} ${activeCustomerScore.badgeText}`}>
+                          <ShieldCheck className="w-3 h-3" />
+                          <span>Trust Score: {activeCustomerScore.score} (Grade {activeCustomerScore.grade})</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onInspectCreditScore && activeCustomer.id) {
+                              onInspectCreditScore(activeCustomer.id);
+                            } else if (setActiveTab) {
+                              setActiveTab('credit-score');
+                            }
+                          }}
+                          className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold hover:underline flex items-center gap-0.5"
+                        >
+                          <span>View Full CIBIL Profile</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className="text-right">
                     <span className="text-xs text-slate-400 block">Total Due:</span>

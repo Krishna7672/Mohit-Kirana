@@ -18,6 +18,8 @@ import {
 } from '../utils/notifications';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { RepaymentReceiptModal } from '../components/RepaymentReceiptModal';
+import { calculateKiranaCreditScore } from './CreditScoreView';
+import type { ActiveTab } from '../components/Navigation';
 import {
   Users,
   UserPlus,
@@ -31,7 +33,9 @@ import {
   Edit2,
   Trash2,
   X,
-  Printer
+  Printer,
+  ShieldCheck,
+  ArrowUpRight
 } from 'lucide-react';
 
 interface Props {
@@ -39,6 +43,8 @@ interface Props {
   onOpenReceipt: (invoice: Invoice) => void;
   onStartPosWithCustomer: (customerId: number) => void;
   openNewCustomerModalOnMount?: boolean;
+  setActiveTab?: (tab: ActiveTab) => void;
+  onInspectCreditScore?: (customerId: number) => void;
 }
 
 export const CustomerManagementView: React.FC<Props> = ({
@@ -46,8 +52,11 @@ export const CustomerManagementView: React.FC<Props> = ({
   onOpenReceipt,
   onStartPosWithCustomer,
   openNewCustomerModalOnMount,
+  setActiveTab,
+  onInspectCreditScore,
 }) => {
   const customers = useLiveQuery(() => db.customers.toArray()) || [];
+  const ledgerEntries = useLiveQuery(() => db.udharLedger.toArray()) || [];
   const invoices = useLiveQuery(() => db.invoices.toArray()) || [];
 
   // Filter & Search
@@ -473,6 +482,19 @@ export const CustomerManagementView: React.FC<Props> = ({
 
                       <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
                         <button
+                          onClick={() => {
+                            if (onInspectCreditScore && cust.id) {
+                              onInspectCreditScore(cust.id);
+                            } else if (setActiveTab) {
+                              setActiveTab('credit-score');
+                            }
+                          }}
+                          className="p-1.5 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-slate-700 rounded-lg"
+                          title="View Kirana Credit Score (CIBIL)"
+                        >
+                          <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                        </button>
+                        <button
                           onClick={() => setSelectedProfileCustomer(cust)}
                           className="p-1.5 text-kirana-700 hover:bg-kirana-50 dark:hover:bg-slate-700 rounded-lg"
                           title="View Customer Profile & Purchase History"
@@ -548,7 +570,7 @@ export const CustomerManagementView: React.FC<Props> = ({
             </div>
 
             {/* Profile Overview Stats */}
-            <div className="grid grid-cols-3 gap-2 p-4 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-100 dark:border-slate-700 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-4 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-100 dark:border-slate-700 text-xs">
               <div className="bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
                 <span className="text-[10px] text-slate-400 block">Total Visits</span>
                 <span className="text-sm font-black text-slate-900 dark:text-white">
@@ -569,6 +591,33 @@ export const CustomerManagementView: React.FC<Props> = ({
                   {formatINR(selectedProfileCustomer.outstandingUdhar)}
                 </span>
               </div>
+
+              {(() => {
+                const scoreInfo = calculateKiranaCreditScore(selectedProfileCustomer, ledgerEntries);
+                return (
+                  <div
+                    onClick={() => {
+                      if (onInspectCreditScore && selectedProfileCustomer.id) {
+                        onInspectCreditScore(selectedProfileCustomer.id);
+                        setSelectedProfileCustomer(null);
+                      } else if (setActiveTab) {
+                        setActiveTab('credit-score');
+                        setSelectedProfileCustomer(null);
+                      }
+                    }}
+                    className="bg-indigo-50/80 dark:bg-indigo-950/40 p-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 cursor-pointer hover:shadow-xs transition-all"
+                    title="Click to view full Kirana CIBIL score analysis"
+                  >
+                    <span className="text-[10px] text-indigo-600 dark:text-indigo-400 block font-bold flex items-center justify-between">
+                      <span>Kirana CIBIL</span>
+                      <ArrowUpRight className="w-3 h-3" />
+                    </span>
+                    <span className="text-sm font-black text-indigo-700 dark:text-indigo-300">
+                      {scoreInfo.score} <span className="text-[10px] font-normal text-slate-500">({scoreInfo.grade})</span>
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Actions Toolbar for Selected Customer */}

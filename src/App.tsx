@@ -12,6 +12,7 @@ import { UdharKhataView } from './views/UdharKhataView';
 import { PurchasesView } from './views/PurchasesView';
 import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
+import { CreditScoreView } from './views/CreditScoreView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { PinLockModal } from './components/PinLockModal';
 import { DownloadCloud, X, CheckCircle2 } from 'lucide-react';
@@ -30,6 +31,7 @@ export function App() {
   const [openProductModalOnNav, setOpenProductModalOnNav] = useState(false);
   const [openCustomerModalOnNav, setOpenCustomerModalOnNav] = useState(false);
   const [posPreselectedCustomerId, setPosPreselectedCustomerId] = useState<number | null>(null);
+  const [creditScoreCustomerId, setCreditScoreCustomerId] = useState<number | null>(null);
 
   // Security Lock
   const [isAppLocked, setIsAppLocked] = useState(false);
@@ -260,10 +262,32 @@ export function App() {
                   setActiveTab('pos');
                 }}
                 openNewCustomerModalOnMount={openCustomerModalOnNav}
+                setActiveTab={setActiveTab}
+                onInspectCreditScore={(customerId) => {
+                  setCreditScoreCustomerId(customerId);
+                  setActiveTab('credit-score');
+                }}
               />
             )}
 
-            {activeTab === 'udhar' && <UdharKhataView settings={settings} />}
+            {activeTab === 'udhar' && (
+              <UdharKhataView
+                settings={settings}
+                setActiveTab={setActiveTab}
+                onInspectCreditScore={(customerId) => {
+                  setCreditScoreCustomerId(customerId);
+                  setActiveTab('credit-score');
+                }}
+              />
+            )}
+
+            {activeTab === 'credit-score' && (
+              <CreditScoreView
+                settings={settings}
+                setActiveTab={setActiveTab}
+                preselectedCustomerId={creditScoreCustomerId}
+              />
+            )}
 
             {activeTab === 'purchases' && <PurchasesView settings={settings} />}
 
