@@ -19,6 +19,7 @@ import {
 import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { WeightPriceAdjustModal } from '../components/WeightPriceAdjustModal';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
+import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
 import {
   Search,
   Barcode,
@@ -44,7 +45,8 @@ import {
   User,
   ChevronRight,
   Scale,
-  Edit2
+  Edit2,
+  ShoppingBag
 } from 'lucide-react';
 
 interface Props {
@@ -61,6 +63,8 @@ export const POSBillingView: React.FC<Props> = ({
   // Live products & customers from Dexie
   const products = useLiveQuery(() => db.products.filter(p => !p.isArchived).toArray()) || [];
   const customers = useLiveQuery(() => db.customers.toArray()) || [];
+  const invoices = useLiveQuery(() => db.invoices.toArray()) || [];
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
 
   // POS State
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -682,6 +686,15 @@ export const POSBillingView: React.FC<Props> = ({
           <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
             {selectedCustomer ? (
               <>
+                <button
+                  type="button"
+                  onClick={() => setIsHistoryModalOpen(true)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/70 text-emerald-900 dark:text-emerald-200 text-xs font-bold rounded-xl border border-emerald-300 dark:border-emerald-800 transition-all active:scale-95 shadow-xs"
+                  title="Send purchase history to customer via WhatsApp or SMS"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                  <span className="hidden sm:inline">History</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsUpdatePreviousUdharOpen(true)}
@@ -1633,6 +1646,16 @@ export const POSBillingView: React.FC<Props> = ({
         isOpen={isScannerOpen}
         onClose={() => setIsScannerOpen(false)}
         onScanSuccess={handleBarcodeScanned}
+      />
+
+      {/* 10. CUSTOMER PURCHASE HISTORY MODAL */}
+      <CustomerPurchaseHistoryModal
+        isOpen={isHistoryModalOpen}
+        onClose={() => setIsHistoryModalOpen(false)}
+        customer={selectedCustomer}
+        invoices={invoices}
+        settings={settings}
+        onOpenSingleInvoice={onOpenReceipt}
       />
     </div>
   );

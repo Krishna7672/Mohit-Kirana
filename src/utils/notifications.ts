@@ -121,3 +121,62 @@ ${balanceNotice}
 ${settings.receiptFooter || 'Dhanyawad! Please visit again.'}
 ${settings.phone ? `Sampark: ${settings.phone}` : ''}`;
 }
+
+export function buildCustomerPurchaseHistoryMessage(
+  customer: Customer,
+  invoices: Invoice[],
+  settings: StoreSettings
+): string {
+  const completedInvoices = invoices.filter((i) => i.status === 'completed');
+  const totalBills = completedInvoices.length;
+  const totalSpend = completedInvoices.reduce((sum, i) => sum + i.totalAmount, 0);
+
+  // Take the most recent up to 8 invoices for WhatsApp readability
+  const recentInvoices = [...completedInvoices]
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .slice(0, 8);
+
+  const billsSummary = recentInvoices
+    .map((inv, idx) => {
+      const itemsBrief = inv.items
+        .slice(0, 3)
+        .map((it) => it.name.replace(/\s*\([^)]*(g|gm|kg|ml|litre|L)\)\s*$/i, ''))
+        .join(', ');
+      const moreItems = inv.items.length > 3 ? ` +${inv.items.length - 3} aur` : '';
+      return `${idx + 1}. 📄 Bill #${inv.invoiceNumber} (${formatDate(inv.date)})\n   Rashi: ${formatINR(inv.totalAmount)} [${inv.paymentMethod.toUpperCase()}]\n   Saman: ${itemsBrief}${moreItems}`;
+    })
+    .join('\n\n');
+
+  let udharLine = '';
+  if ((customer.outstandingUdhar || 0) > 0) {
+    udharLine = `\n⚠️ Baki Udhar (Pending Due): ${formatINR(customer.outstandingUdhar)}\n`;
+  } else {
+    udharLine = `\n✅ Baki Udhar: ₹0 (No Pending Due)\n`;
+  }
+
+  return `*Khareedari Vivaran (Purchase History)*\n` +
+    `*${settings.shopName}*\n\n` +
+    `Namaste *${customer.name}* ji! Aapki khareedari ka vivaran:\n\n` +
+    `📊 *Kul Khareedari:* ${totalBills} Bills\n` +
+    `💰 *Kul Rashi (Total Spend):* ${formatINR(totalSpend)}` +
+    `${udharLine}\n` +
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `*Recent Bills (Haal ki Khareedari):*\n\n` +
+    `${billsSummary || 'Koi purana bill darj nahi hai.'}\n\n` +
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `${settings.receiptFooter || 'Dhanyawad! Please visit again.'}\n` +
+    `${settings.phone ? `Sampark: ${settings.phone}` : ''}`;
+}
+
+export function buildCustomerPurchaseHistorySms(
+  customer: Customer,
+  invoices: Invoice[],
+  settings: StoreSettings
+): string {
+  const completed = invoices.filter((i) => i.status === 'completed');
+  const totalSpend = completed.reduce((sum, i) => sum + i.totalAmount, 0);
+  const lastBill = completed[completed.length - 1];
+  const lastBillText = lastBill ? `Last Bill #${lastBill.invoiceNumber}: ${formatINR(lastBill.totalAmount)} (${formatDate(lastBill.date)}). ` : '';
+
+  return `Namaste ${customer.name} ji, from ${settings.shopName}: Total purchases: ${completed.length} bills, Total spent: ${formatINR(totalSpend)}. ${lastBillText}Current Udhar: ${formatINR(customer.outstandingUdhar || 0)}. Thank you for shopping with us!`;
+}

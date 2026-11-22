@@ -7,6 +7,7 @@ import { formatINR, formatDate, formatDateTime } from '../utils/formatters';
 import { buildUdharReminderMessage, getWhatsAppClickUrl, getSmsClickUrl, type UdharRepaymentReceiptInfo } from '../utils/notifications';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { RepaymentReceiptModal } from '../components/RepaymentReceiptModal';
+import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
 import { calculateKiranaCreditScore } from './CreditScoreView';
 import type { ActiveTab } from '../components/Navigation';
 import {
@@ -26,7 +27,8 @@ import {
   Share2,
   ShieldCheck,
   TrendingUp,
-  Sparkles
+  Sparkles,
+  ShoppingBag
 } from 'lucide-react';
 
 interface Props {
@@ -37,10 +39,14 @@ interface Props {
 
 export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInspectCreditScore }) => {
   const customers = useLiveQuery(() => db.customers.toArray()) || [];
+  const invoices = useLiveQuery(() => db.invoices.toArray()) || [];
   const ledgerEntries = useLiveQuery(() => db.udharLedger.reverse().toArray()) || [];
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
+
+  // Customer Purchase History Modal
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
 
   // Previous Udhar Adjustment Modal
   const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
@@ -184,6 +190,14 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
 
           {activeCustomer && (
             <>
+              <button
+                onClick={() => setIsHistoryModalOpen(true)}
+                className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-extrabold text-xs shadow-md transition-all flex items-center gap-1.5 active:scale-95"
+                title="Send complete purchase history to customer via WhatsApp or SMS"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>Send Purchase History</span>
+              </button>
               <button
                 onClick={() => {
                   setRepayingCustomer(activeCustomer);
@@ -614,6 +628,15 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
           setRepaymentReceiptInfo(null);
         }}
         receiptInfo={repaymentReceiptInfo}
+        settings={settings}
+      />
+
+      {/* Customer Purchase History Modal */}
+      <CustomerPurchaseHistoryModal
+        isOpen={isHistoryModalOpen}
+        onClose={() => setIsHistoryModalOpen(false)}
+        customer={activeCustomer}
+        invoices={invoices}
         settings={settings}
       />
     </div>

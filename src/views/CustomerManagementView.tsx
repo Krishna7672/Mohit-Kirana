@@ -18,6 +18,7 @@ import {
 } from '../utils/notifications';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { RepaymentReceiptModal } from '../components/RepaymentReceiptModal';
+import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
 import { calculateKiranaCreditScore } from './CreditScoreView';
 import type { ActiveTab } from '../components/Navigation';
 import {
@@ -35,7 +36,8 @@ import {
   X,
   Printer,
   ShieldCheck,
-  ArrowUpRight
+  ArrowUpRight,
+  ShoppingBag
 } from 'lucide-react';
 
 interface Props {
@@ -75,6 +77,10 @@ export const CustomerManagementView: React.FC<Props> = ({
   const [repaymentNotes, setRepaymentNotes] = useState('');
   const [repaymentReceiptInfo, setRepaymentReceiptInfo] = useState<UdharRepaymentReceiptInfo | null>(null);
   const [isRepayReceiptModalOpen, setIsRepayReceiptModalOpen] = useState(false);
+
+  // Customer Purchase History Modal
+  const [historyModalCustomer, setHistoryModalCustomer] = useState<Customer | null>(null);
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
 
   // Form State for Add/Edit
   const [formName, setFormName] = useState('');
@@ -483,6 +489,16 @@ export const CustomerManagementView: React.FC<Props> = ({
                       <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
                         <button
                           onClick={() => {
+                            setHistoryModalCustomer(cust);
+                            setIsHistoryModalOpen(true);
+                          }}
+                          className="p-1.5 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-slate-700 rounded-lg"
+                          title="Send / View Purchase History (खरीददारी का विवरण भेजें)"
+                        >
+                          <ShoppingBag className="w-4 h-4 text-emerald-600" />
+                        </button>
+                        <button
+                          onClick={() => {
                             if (onInspectCreditScore && cust.id) {
                               onInspectCreditScore(cust.id);
                             } else if (setActiveTab) {
@@ -680,9 +696,23 @@ export const CustomerManagementView: React.FC<Props> = ({
 
             {/* Past Invoices & Purchase History */}
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                Purchase History ({customerInvoices.length} Bills)
-              </h4>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                  Purchase History ({customerInvoices.length} Bills)
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryModalCustomer(selectedProfileCustomer);
+                    setIsHistoryModalOpen(true);
+                  }}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
+                  title="Send complete purchase history via WhatsApp or SMS"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Send Purchase History (विवरण भेजें)</span>
+                </button>
+              </div>
 
               {customerInvoices.length === 0 ? (
                 <p className="text-xs text-slate-400 py-8 text-center italic">
@@ -983,6 +1013,19 @@ export const CustomerManagementView: React.FC<Props> = ({
         }}
         receiptInfo={repaymentReceiptInfo}
         settings={settings}
+      />
+
+      {/* Customer Purchase History Share Modal (WhatsApp, SMS, Print) */}
+      <CustomerPurchaseHistoryModal
+        isOpen={isHistoryModalOpen}
+        onClose={() => {
+          setIsHistoryModalOpen(false);
+          setHistoryModalCustomer(null);
+        }}
+        customer={historyModalCustomer}
+        invoices={invoices}
+        settings={settings}
+        onOpenSingleInvoice={onOpenReceipt}
       />
     </div>
   );
