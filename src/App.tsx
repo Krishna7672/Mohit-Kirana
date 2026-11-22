@@ -15,6 +15,7 @@ import { SettingsView } from './views/SettingsView';
 import { CreditScoreView } from './views/CreditScoreView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { PinLockModal } from './components/PinLockModal';
+import { StoreAuthGate, checkIsAuthenticated, clearAuthSession } from './components/StoreAuthGate';
 import { DownloadCloud, X, CheckCircle2 } from 'lucide-react';
 
 export function App() {
@@ -37,8 +38,16 @@ export function App() {
   const [posPreselectedCustomerId, setPosPreselectedCustomerId] = useState<number | null>(null);
   const [creditScoreCustomerId, setCreditScoreCustomerId] = useState<number | null>(null);
 
+  // Live App Store Authentication (Mohit Kirana Private Access)
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => checkIsAuthenticated());
+
   // Security Lock
   const [isAppLocked, setIsAppLocked] = useState(false);
+
+  const handleLogout = () => {
+    clearAuthSession();
+    setIsAuthenticated(false);
+  };
 
   // PWA Install prompt event
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -151,6 +160,10 @@ export function App() {
     }
   };
 
+  if (!isAuthenticated) {
+    return <StoreAuthGate onSuccess={() => setIsAuthenticated(true)} />;
+  }
+
   const isForcedMobile = Boolean(settings.forceMobileLayout);
 
   return (
@@ -182,6 +195,7 @@ export function App() {
           onTriggerSync={handleTriggerSync}
           isSyncing={isSyncing}
           forceMobileLayout={isForcedMobile}
+          onLogout={handleLogout}
         />
 
         {/* Main Content Area */}

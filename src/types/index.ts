@@ -146,6 +146,7 @@ export interface StoreSettings {
   address: string;
   gstin: string;
   upiId: string;
+  upiQrCode?: string;
   receiptFooter: string;
   thermalWidth: '58mm' | '80mm';
   ownerPin: string;

@@ -55,6 +55,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   address: 'Santaji chowk varud',
   gstin: '',
   upiId: 'mohitkirana7600@ybl',
+  upiQrCode: '/upi-qr.png',
   receiptFooter: 'Dhanyawad! Please visit again. Note: Items returned within 7 days with bill.',
   thermalWidth: '80mm',
   ownerPin: '',

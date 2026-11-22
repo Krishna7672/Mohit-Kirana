@@ -262,3 +262,4 @@ export const CustomerPurchaseHistoryModal: React.FC<Props> = ({
     </div>
   );
 };
+

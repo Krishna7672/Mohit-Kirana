@@ -263,6 +263,19 @@ export const ReceiptModal: React.FC<Props> = ({
                     Pay UPI: {settings.upiId}
                   </p>
                 )}
+                {/* Store PhonePe UPI QR Code on Bill */}
+                <div className="my-2 pt-1 flex flex-col items-center justify-center text-center">
+                  <div className="w-24 h-24 bg-white p-1 rounded-lg border border-slate-300 shadow-xs flex items-center justify-center">
+                    <img
+                      src={settings.upiQrCode || '/upi-qr.png'}
+                      alt="PhonePe UPI QR"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <span className="text-[10px] font-black text-slate-800 mt-1 uppercase tracking-wider">
+                    Scan &amp; Pay via UPI
+                  </span>
+                </div>
               </div>
             ) : (
               /* A4 Tax Invoice Format */
@@ -395,6 +408,27 @@ export const ReceiptModal: React.FC<Props> = ({
                 <div className="border-t border-slate-200 pt-4 flex justify-between items-center text-[11px] text-slate-500">
                   <p>{settings.receiptFooter}</p>
                   <p className="italic">Authorized Signatory: {settings.shopName}</p>
+                </div>
+
+                {/* UPI QR Payment Box in A4 Tax Invoice */}
+                <div className="border-t border-slate-200 pt-3 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-20 h-20 p-1 bg-white border border-slate-300 rounded-lg shrink-0 flex items-center justify-center">
+                      <img
+                        src={settings.upiQrCode || '/upi-qr.png'}
+                        alt="UPI QR Code"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div>
+                      <p className="text-xs font-black text-slate-800">Scan &amp; Pay via PhonePe / Any UPI</p>
+                      <p className="text-[11px] text-slate-600 font-mono">UPI ID: {settings.upiId || 'mohitkirana7600@ybl'}</p>
+                      <p className="text-[10px] text-slate-400">Accepted: PhonePe, GPay, Paytm, BHIM</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">Digital Payment Ready</span>
+                  </div>
                 </div>
               </div>
             )}

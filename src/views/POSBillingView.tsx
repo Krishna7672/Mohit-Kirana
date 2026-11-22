@@ -42,6 +42,7 @@ import {
   X,
   Package,
   ArrowRight,
+  ArrowUpRight,
   User,
   ChevronRight,
   Scale,
@@ -105,6 +106,7 @@ export const POSBillingView: React.FC<Props> = ({
   const [cashTendered, setCashTendered] = useState<string>('');
   const [splitPaidAmount, setSplitPaidAmount] = useState<string>('');
   const [notes, setNotes] = useState('');
+  const [showCustomerQrModal, setShowCustomerQrModal] = useState(false);
 
   // Checkout state lock
   const [isProcessingCheckout, setIsProcessingCheckout] = useState(false);
@@ -1298,6 +1300,60 @@ export const POSBillingView: React.FC<Props> = ({
                 </div>
               )}
 
+              {/* Online / UPI PhonePe QR Code Screen in Bill */}
+              {paymentMethod === 'upi' && (
+                <div className="bg-indigo-50/70 dark:bg-slate-900 p-3 rounded-2xl border border-indigo-200 dark:border-indigo-800 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-extrabold text-indigo-900 dark:text-indigo-200">
+                      <QrCode className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                      <span>Online Purchase (Scan &amp; Pay QR)</span>
+                    </div>
+                    <span className="text-[10px] bg-indigo-600 text-white font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
+                      PhonePe
+                    </span>
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-indigo-100 dark:border-slate-700 flex flex-col items-center justify-center text-center shadow-xs">
+                    <div
+                      onClick={() => setShowCustomerQrModal(true)}
+                      className="cursor-pointer group relative flex flex-col items-center"
+                      title="Click to expand fullscreen for customer"
+                    >
+                      <div className="w-36 h-36 p-1.5 bg-white rounded-xl border-2 border-indigo-400 dark:border-indigo-500 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform">
+                        <img
+                          src={settings.upiQrCode || '/upi-qr.png'}
+                          alt="Scan & Pay UPI QR"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 mt-1.5 flex items-center gap-1 group-hover:underline">
+                        <span>Tap to Enlarge for Customer</span>
+                        <ArrowUpRight className="w-3 h-3" />
+                      </span>
+                    </div>
+
+                    <div className="mt-2 text-center space-y-0.5">
+                      <span className="text-[11px] text-slate-500 block font-medium">Exact Amount to Pay:</span>
+                      <span className="text-xl font-black text-slate-900 dark:text-white">
+                        {formatINR(grandTotal)}
+                      </span>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                        UPI ID: {settings.upiId || 'mohitkirana7600@ybl'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomerQrModal(true)}
+                    className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-extrabold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    <span>Show QR on Full Screen (ग्राहक को दिखाएं)</span>
+                  </button>
+                </div>
+              )}
+
               {/* Split Payment inputs */}
               {paymentMethod === 'split' && (
                 <div className="bg-slate-50 dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
@@ -1657,6 +1713,84 @@ export const POSBillingView: React.FC<Props> = ({
         settings={settings}
         onOpenSingleInvoice={onOpenReceipt}
       />
+
+      {/* 11. FULLSCREEN CUSTOMER QR CODE MODAL */}
+      {showCustomerQrModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 flex flex-col items-center text-center space-y-4">
+            <div className="flex items-center justify-between w-full">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg overflow-hidden bg-white shadow-xs">
+                  <img src="/logo.png" alt="Store Logo" className="w-full h-full object-cover" />
+                </div>
+                <div className="text-left">
+                  <h4 className="font-black text-sm text-slate-900 dark:text-white leading-tight">
+                    {settings.shopName}
+                  </h4>
+                  <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">Online UPI Payment</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCustomerQrModal(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="bg-indigo-50 dark:bg-slate-800/80 w-full p-3 rounded-2xl border border-indigo-100 dark:border-slate-700">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                Amount To Pay / कुल भुगतान
+              </span>
+              <span className="text-3xl font-black text-indigo-700 dark:text-indigo-400 mt-1 block">
+                {formatINR(grandTotal)}
+              </span>
+            </div>
+
+            {/* Large QR Code Image */}
+            <div className="w-56 h-56 p-2 bg-white rounded-2xl border-4 border-indigo-500 shadow-xl flex items-center justify-center">
+              <img
+                src={settings.upiQrCode || '/upi-qr.png'}
+                alt="PhonePe QR Code"
+                className="w-full h-full object-contain"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-xs font-black text-slate-900 dark:text-white">
+                Scan &amp; Pay using PhonePe, GPay, Paytm or Any UPI App
+              </p>
+              <p className="text-[11px] text-slate-500 font-mono">
+                UPI ID: {settings.upiId || 'mohitkirana7600@ybl'}
+              </p>
+            </div>
+
+            <div className="w-full pt-2 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCustomerQrModal(false);
+                  handleCheckout();
+                }}
+                disabled={isProcessingCheckout || cart.length === 0}
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-sm shadow-lg shadow-emerald-600/30 active:scale-95 transition-all flex items-center justify-center gap-2"
+              >
+                <CheckCircle2 className="w-5 h-5" />
+                <span>Payment Received (बिल पूरा करें)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowCustomerQrModal(false)}
+                className="w-full py-2 text-slate-500 dark:text-slate-400 font-bold text-xs hover:underline"
+              >
+                Cancel / Return to POS
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -557,6 +557,28 @@ Developer       : This app made by Nahata Software's
               />
             </div>
 
+            {/* Store UPI QR Code Preview */}
+            <div className="space-y-1 sm:col-span-2 bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center gap-4">
+              <div className="w-24 h-24 p-1 bg-white rounded-xl border border-slate-300 dark:border-slate-600 shadow-xs shrink-0 flex items-center justify-center">
+                <img
+                  src={settings.upiQrCode || '/upi-qr.png'}
+                  alt="Store UPI QR Code"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="space-y-1 text-center sm:text-left">
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                  Active PhonePe UPI QR Code
+                </span>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  This QR code is automatically shown on-screen during online billing and printed on customer receipts.
+                </p>
+                <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-mono font-semibold">
+                  UPI ID: {upiId || 'mohitkirana7600@ybl'}
+                </p>
+              </div>
+            </div>
+
             {/* POS System Terminal ID */}
             <div className="space-y-1">
               <label className="font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">

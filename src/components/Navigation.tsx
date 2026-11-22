@@ -19,7 +19,8 @@ import {
   Menu,
   X,
   Sparkles,
-  ChevronRight
+  ChevronRight,
+  LogOut
 } from 'lucide-react';
 
 export type ActiveTab =
@@ -55,6 +56,7 @@ interface Props {
   onTriggerSync?: () => void;
   isSyncing?: boolean;
   forceMobileLayout?: boolean;
+  onLogout?: () => void;
 }
 
 export const Navigation: React.FC<Props> = ({
@@ -69,6 +71,7 @@ export const Navigation: React.FC<Props> = ({
   onTriggerSync,
   isSyncing,
   forceMobileLayout = false,
+  onLogout,
 }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -197,6 +200,17 @@ export const Navigation: React.FC<Props> = ({
               </button>
             )}
           </div>
+
+          {onLogout && (
+            <button
+              onClick={onLogout}
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-900/50 transition-colors cursor-pointer"
+              title="Logout and Lock Store Data"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout Store (लॉगआउट)</span>
+            </button>
+          )}
         </div>
       </aside>
 
@@ -363,7 +377,7 @@ export const Navigation: React.FC<Props> = ({
             </nav>
 
             {/* Drawer Footer */}
-            <div className="p-4 border-t border-slate-200 dark:border-kirana-900/80 bg-slate-50/80 dark:bg-kirana-900/30 space-y-2">
+            <div className="p-4 border-t border-slate-200 dark:border-kirana-900/80 bg-slate-50/80 dark:bg-kirana-900/30 space-y-3">
               <div className="flex items-center justify-between text-xs text-slate-600 dark:text-kirana-300">
                 <span>Cloud Sync</span>
                 <span className="text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1">
@@ -371,7 +385,21 @@ export const Navigation: React.FC<Props> = ({
                   Active
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 dark:text-kirana-400">Mohit Kirana v2.4 • Offline Ready</p>
+
+              {onLogout && (
+                <button
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-900/50 transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Logout Store (लॉगआउट)</span>
+                </button>
+              )}
+
+              <p className="text-[10px] text-slate-400 dark:text-kirana-400 text-center">Mohit Kirana v2.4 • Offline Ready</p>
             </div>
           </div>
         </div>
