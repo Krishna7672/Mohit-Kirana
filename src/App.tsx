@@ -16,7 +16,7 @@ import { CreditScoreView } from './views/CreditScoreView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { PinLockModal } from './components/PinLockModal';
 import { StoreAuthGate, checkIsAuthenticated, clearAuthSession } from './components/StoreAuthGate';
-import { DownloadCloud, X, CheckCircle2 } from 'lucide-react';
+import { DownloadCloud, X, CheckCircle2, AlertCircle, Mail } from 'lucide-react';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
@@ -200,6 +200,26 @@ export function App() {
 
         {/* Main Content Area */}
         <main className={`flex-1 flex flex-col min-w-0 overflow-x-hidden ${isForcedMobile ? 'pt-14' : 'pt-16 lg:pt-0'}`}>
+          {/* Nahata Software Fees Notice Banner */}
+          <div className="no-print bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 text-white px-3.5 py-2 text-xs font-medium shadow-xs flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-200 shrink-0" />
+              <span className="leading-snug">
+                <strong>Notice / सूचना:</strong> Please pay the software fees to our company <strong>Nahata Software</strong> (Owner: <strong>Krushna Jain</strong>) by contacting them.
+                <span className="hidden md:inline text-amber-100 ml-1.5 font-normal">
+                  (कृपया सॉफ्टवेयर फीस के लिए नाहटा सॉफ्टवेयर के मालिक कृष्णा जैन से संपर्क करें।)
+                </span>
+              </span>
+            </div>
+            <a
+              href="mailto:krushnajain79@gmail.com?subject=Mohit%20Kirana%20-%20Software%20Fees%20Payment&body=Hello%20Krushna%20Jain%2C%0A%0AI%20am%20contacting%20you%20regarding%20the%20software%20fees%20payment%20for%20Mohit%20Kirana."
+              className="inline-flex items-center gap-1.5 px-3 py-1 bg-white text-amber-950 hover:bg-amber-50 rounded-lg font-bold text-[11px] shadow-xs shrink-0 transition-all cursor-pointer ml-auto"
+            >
+              <Mail className="w-3.5 h-3.5 text-amber-700" />
+              <span>Contact Owner</span>
+            </a>
+          </div>
+
           {/* Sync Status Banner */}
           {syncStatus && (
             <div className="no-print bg-emerald-600 text-white px-4 py-2 flex items-center justify-between text-xs font-semibold shadow-md animate-in fade-in duration-150">

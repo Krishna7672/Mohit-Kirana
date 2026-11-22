@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, ShieldCheck, Eye, EyeOff, AlertCircle, ArrowRight, Store } from 'lucide-react';
+import { Lock, ShieldCheck, Eye, EyeOff, AlertCircle, ArrowRight, Store, Mail } from 'lucide-react';
 
 interface Props {
   onSuccess: () => void;
@@ -95,6 +95,23 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
 
   return (
     <div className="min-h-screen bg-slate-900 flex flex-col justify-center items-center p-4 relative overflow-hidden select-none">
+      {/* Top Banner: Nahata Software Fees Notice */}
+      <div className="absolute top-0 inset-x-0 bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 text-white px-3.5 py-2 text-xs font-medium shadow-md flex items-center justify-between gap-2 z-30">
+        <div className="flex items-center gap-2 mx-auto sm:mx-0">
+          <AlertCircle className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+          <span className="leading-tight text-center sm:text-left text-[11px] sm:text-xs">
+            Please pay software fees to <strong>Nahata Software</strong> (Owner: <strong>Krushna Jain</strong>) by contacting them.
+          </span>
+        </div>
+        <a
+          href="mailto:krushnajain79@gmail.com?subject=Mohit%20Kirana%20-%20Software%20Fees%20Payment"
+          className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 bg-white text-amber-950 hover:bg-amber-50 rounded-md font-bold text-[10px] shadow-xs shrink-0 transition-all cursor-pointer"
+        >
+          <Mail className="w-3 h-3 text-amber-700" />
+          <span>Contact</span>
+        </a>
+      </div>
+
       {/* Decorative gradient blobs */}
       <div className="absolute top-1/4 -left-20 w-80 h-80 bg-kirana-600/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 -right-20 w-80 h-80 bg-emerald-600/20 rounded-full blur-3xl pointer-events-none" />
@@ -229,3 +246,4 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
     </div>
   );
 };
+
