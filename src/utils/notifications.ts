@@ -1,4 +1,4 @@
-import type { Invoice, Customer, StoreSettings } from '../types';
+import type { Invoice, Customer, StoreSettings, Purchase, Supplier } from '../types';
 import { formatINR, formatDate, cleanIndianPhoneNumber, formatQuantityWithSubUnit } from './formatters';
 
 export function buildReceiptMessage(invoice: Invoice, settings: StoreSettings): string {
@@ -179,4 +179,49 @@ export function buildCustomerPurchaseHistorySms(
   const lastBillText = lastBill ? `Last Bill #${lastBill.invoiceNumber}: ${formatINR(lastBill.totalAmount)} (${formatDate(lastBill.date)}). ` : '';
 
   return `Namaste ${customer.name} ji, from ${settings.shopName}: Total purchases: ${completed.length} bills, Total spent: ${formatINR(totalSpend)}. ${lastBillText}Current Udhar: ${formatINR(customer.outstandingUdhar || 0)}. Thank you for shopping with us!`;
+}
+
+export function buildStockInwardMessage(
+  purchase: Purchase,
+  supplier: Supplier | undefined,
+  settings: StoreSettings
+): string {
+  const isPaid = purchase.paymentStatus === 'paid';
+  const isPartial = purchase.paymentStatus === 'partial';
+  const paidAmount = isPaid ? purchase.totalCost : (purchase.paidAmount || 0);
+  const remainingDue = Math.max(0, purchase.totalCost - paidAmount);
+
+  let statusText = '';
+  if (isPaid) {
+    statusText = `✅ PAID IN FULL (पूरा भुगतान हो चुका है)\n💰 Paid Amount: ${formatINR(paidAmount)}\n⚖️ Balance Due: ₹0`;
+  } else if (isPartial) {
+    statusText = `⚠️ PARTIALLY PAID (आंशिक भुगतान)\n💰 Paid Amount: ${formatINR(paidAmount)}\n⏳ Balance Remaining: ${formatINR(remainingDue)}`;
+  } else {
+    statusText = `⏳ PAYMENT PENDING / CREDIT (भुगतान बाकी है - उधारी)\n💰 Paid Amount: ₹0\n⏳ Balance Remaining (Due): ${formatINR(purchase.totalCost)}`;
+  }
+
+  const itemsList = purchase.items
+    .map((item, idx) => {
+      return `${idx + 1}. ${item.productName} — ${item.quantity} ${item.unit} @ ${formatINR(item.costPrice)} = ${formatINR(item.total)}`;
+    })
+    .join('\n');
+
+  const supPhone = purchase.supplierPhone || supplier?.phone;
+
+  return `*📦 Stock Inward Purchase Bill (माल आवक रसीद)*\n` +
+    `*${settings.shopName}*\n\n` +
+    `📄 *Invoice No:* ${purchase.purchaseInvoiceNo}\n` +
+    `📅 *Date:* ${formatDate(purchase.date)}\n` +
+    `🏢 *Supplier:* ${purchase.supplierName}${supPhone ? ` (${supPhone})` : ''}\n\n` +
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `*Items Received (प्राप्त माल):*\n` +
+    `${itemsList}\n` +
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `💵 *Total Bill Cost:* ${formatINR(purchase.totalCost)}\n\n` +
+    `*Payment Status (भुगतान स्थिति):*\n` +
+    `${statusText}\n` +
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `${purchase.notes ? `📝 Remarks: ${purchase.notes}\n` : ''}` +
+    `Verified by: *${settings.shopName}*\n` +
+    `${settings.phone ? `Contact: ${settings.phone}\n` : ''}`;
 }

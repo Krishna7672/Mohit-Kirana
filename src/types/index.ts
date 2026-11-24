@@ -128,6 +128,7 @@ export interface Purchase {
   id?: number;
   supplierId: number;
   supplierName: string;
+  supplierPhone?: string;
   purchaseInvoiceNo: string;
   date: string;
   items: PurchaseItem[];

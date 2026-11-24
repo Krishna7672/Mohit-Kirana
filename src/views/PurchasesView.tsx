@@ -2,8 +2,13 @@ import React, { useState, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import { triggerBackgroundCloudSync } from '../db/supabaseSync';
-import type { Supplier, Purchase, PurchaseItem, Product, StoreSettings } from '../types';
+import type { Supplier, Purchase, PurchaseItem, Product, StoreSettings, UnitType } from '../types';
 import { formatINR, formatDate, formatDateTime } from '../utils/formatters';
+import {
+  buildStockInwardMessage,
+  getWhatsAppClickUrl,
+  getSmsClickUrl
+} from '../utils/notifications';
 import {
   Truck,
   Plus,
@@ -17,20 +22,32 @@ import {
   Trash2,
   CheckCircle2,
   Eye,
-  AlertCircle
+  AlertCircle,
+  Share2,
+  MessageCircle,
+  Smartphone,
+  Copy,
+  Check,
+  Printer,
+  Filter,
+  Clock,
+  AlertTriangle,
+  Package,
+  Layers
 } from 'lucide-react';
 
 interface Props {
   settings: StoreSettings;
 }
 
-export const PurchasesView: React.FC<Props> = () => {
+export const PurchasesView: React.FC<Props> = ({ settings }) => {
   const suppliers = useLiveQuery(() => db.suppliers.toArray()) || [];
   const purchases = useLiveQuery(() => db.purchases.reverse().toArray()) || [];
   const products = useLiveQuery(() => db.products.filter(p => !p.isArchived).toArray()) || [];
 
   const [activeTab, setActiveTab] = useState<'inward' | 'suppliers'>('inward');
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'pending' | 'partial'>('all');
 
   // New Purchase (Stock Inward) Modal
   const [isNewInwardOpen, setIsNewInwardOpen] = useState(false);
@@ -42,9 +59,19 @@ export const PurchasesView: React.FC<Props> = () => {
   const [inwardNotes, setInwardNotes] = useState('');
 
   // Selected item to add to inward list
+  const [productSearch, setProductSearch] = useState('');
   const [selectedProductId, setSelectedProductId] = useState<number | ''>('');
   const [itemQuantity, setItemQuantity] = useState('10');
   const [itemCost, setItemCost] = useState('');
+
+  // Quick Add New Product Modal from within Stock Inward
+  const [isQuickAddProductOpen, setIsQuickAddProductOpen] = useState(false);
+  const [newProdName, setNewProdName] = useState('');
+  const [newProdCategory, setNewProdCategory] = useState('Groceries');
+  const [newProdUnit, setNewProdUnit] = useState<UnitType>('packet');
+  const [newProdCost, setNewProdCost] = useState('');
+  const [newProdSelling, setNewProdSelling] = useState('');
+  const [newProdMinStock, setNewProdMinStock] = useState('5');
 
   // Supplier Add/Edit Modal
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
@@ -53,8 +80,74 @@ export const PurchasesView: React.FC<Props> = () => {
   const [supAddress, setSupAddress] = useState('');
   const [supGstin, setSupGstin] = useState('');
 
-  // View Purchase Modal
+  // View Purchase Modal & Bill Message state
   const [viewingPurchase, setViewingPurchase] = useState<Purchase | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
+  const [paymentAmountInput, setPaymentAmountInput] = useState('');
+
+  // Filtered purchases based on search and status
+  const filteredPurchases = useMemo(() => {
+    return purchases.filter((pur) => {
+      const q = searchQuery.toLowerCase().trim();
+      const matchesSearch =
+        !q ||
+        pur.purchaseInvoiceNo.toLowerCase().includes(q) ||
+        pur.supplierName.toLowerCase().includes(q) ||
+        (pur.supplierPhone && pur.supplierPhone.includes(q)) ||
+        pur.items.some((it) => it.productName.toLowerCase().includes(q));
+
+      const matchesStatus =
+        statusFilter === 'all' || pur.paymentStatus === statusFilter;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [purchases, searchQuery, statusFilter]);
+
+  // Filtered suppliers
+  const filteredSuppliers = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return suppliers;
+    return suppliers.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        (s.phone && s.phone.includes(q)) ||
+        (s.address && s.address.toLowerCase().includes(q))
+    );
+  }, [suppliers, searchQuery]);
+
+  // Overall Financial Statistics
+  const stats = useMemo(() => {
+    let totalPurchasesAmt = 0;
+    let totalPaidAmt = 0;
+    let totalPendingAmt = 0;
+
+    purchases.forEach((p) => {
+      totalPurchasesAmt += p.totalCost || 0;
+      const paid = p.paymentStatus === 'paid' ? p.totalCost : (p.paidAmount || 0);
+      totalPaidAmt += paid;
+      totalPendingAmt += Math.max(0, (p.totalCost || 0) - paid);
+    });
+
+    return {
+      totalPurchasesAmt,
+      totalPaidAmt,
+      totalPendingAmt,
+      totalBills: purchases.length,
+    };
+  }, [purchases]);
+
+  // Filtered products list for product search dropdown
+  const filteredProducts = useMemo(() => {
+    if (!productSearch.trim()) return products;
+    const q = productSearch.toLowerCase().trim();
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.barcode && p.barcode.includes(q)) ||
+        (p.sku && p.sku.toLowerCase().includes(q))
+    );
+  }, [products, productSearch]);
 
   // Add Item to current inward bill
   const handleAddItemToInward = () => {
@@ -63,7 +156,8 @@ export const PurchasesView: React.FC<Props> = () => {
     if (!prod) return;
 
     const qty = parseFloat(itemQuantity);
-    const cost = parseFloat(itemCost) || prod.purchasePrice;
+    const parsedCost = parseFloat(itemCost);
+    const cost = !isNaN(parsedCost) && parsedCost >= 0 ? parsedCost : prod.purchasePrice;
 
     if (isNaN(qty) || qty <= 0) {
       alert('Please enter a valid quantity.');
@@ -85,6 +179,7 @@ export const PurchasesView: React.FC<Props> = () => {
     setSelectedProductId('');
     setItemQuantity('10');
     setItemCost('');
+    setProductSearch('');
   };
 
   const handleRemoveItem = (index: number) => {
@@ -94,6 +189,46 @@ export const PurchasesView: React.FC<Props> = () => {
   const inwardTotalCost = useMemo(() => {
     return inwardItems.reduce((sum, item) => sum + item.total, 0);
   }, [inwardItems]);
+
+  // Quick Add New Product
+  const handleQuickAddProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProdName.trim()) {
+      alert('Product name is required.');
+      return;
+    }
+
+    const cost = parseFloat(newProdCost) || 0;
+    const selling = parseFloat(newProdSelling) || (cost > 0 ? Math.round(cost * 1.15) : 0);
+    const minStock = parseFloat(newProdMinStock) || 5;
+
+    const newProduct: Omit<Product, 'id'> = {
+      name: newProdName.trim(),
+      category: newProdCategory.trim() || 'Groceries',
+      brand: '',
+      sku: `SKU-${Date.now().toString().slice(-6)}`,
+      barcode: '',
+      unit: newProdUnit,
+      purchasePrice: cost,
+      sellingPrice: selling,
+      stockQuantity: 0,
+      minStockThreshold: minStock,
+      isArchived: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const newId = await db.products.add(newProduct as Product);
+    setSelectedProductId(Number(newId));
+    setItemCost(cost.toString());
+    setItemQuantity('10');
+    setIsQuickAddProductOpen(false);
+
+    // Reset quick form
+    setNewProdName('');
+    setNewProdCost('');
+    setNewProdSelling('');
+  };
 
   // Complete Stock Inward
   const handleSaveStockInward = async (e: React.FormEvent) => {
@@ -112,7 +247,14 @@ export const PurchasesView: React.FC<Props> = () => {
 
     const now = new Date().toISOString();
     const invoiceNum = purchaseInvoiceNo.trim() || `PUR-${Date.now().toString().slice(-6)}`;
-    const finalPaid = paymentStatus === 'paid' ? inwardTotalCost : parseFloat(paidAmount) || 0;
+    const finalPaid =
+      paymentStatus === 'paid'
+        ? inwardTotalCost
+        : paymentStatus === 'pending'
+        ? 0
+        : Math.min(inwardTotalCost, Math.max(0, parseFloat(paidAmount) || 0));
+
+    let createdPurchaseId: number | null = null;
 
     // Atomic transaction: add purchase, update product stock, update supplier balance, record stock movement
     await db.transaction('rw', [
@@ -122,9 +264,10 @@ export const PurchasesView: React.FC<Props> = () => {
       db.suppliers,
     ], async () => {
       // 1. Add Purchase record
-      await db.purchases.add({
+      const newPurchase: Purchase = {
         supplierId: supplier.id!,
         supplierName: supplier.name,
+        supplierPhone: supplier.phone || '',
         purchaseInvoiceNo: invoiceNum,
         date: now,
         items: inwardItems,
@@ -132,7 +275,11 @@ export const PurchasesView: React.FC<Props> = () => {
         paymentStatus,
         paidAmount: finalPaid,
         notes: inwardNotes.trim(),
-      });
+      };
+
+      const pId = await db.purchases.add(newPurchase);
+      createdPurchaseId = Number(pId);
+      newPurchase.id = createdPurchaseId;
 
       // 2. Increment product inventory stocks & audit trail
       for (const item of inwardItems) {
@@ -141,7 +288,7 @@ export const PurchasesView: React.FC<Props> = () => {
           const newQty = prod.stockQuantity + item.quantity;
           await db.products.update(prod.id!, {
             stockQuantity: newQty,
-            purchasePrice: item.costPrice, // Update latest purchase cost
+            purchasePrice: item.costPrice > 0 ? item.costPrice : prod.purchasePrice,
             updatedAt: now,
           });
 
@@ -164,6 +311,9 @@ export const PurchasesView: React.FC<Props> = () => {
         totalPurchases: (supplier.totalPurchases || 0) + inwardTotalCost,
         pendingBalance: (supplier.pendingBalance || 0) + pendingAdded,
       });
+
+      // Automatically open view modal with bill message
+      setViewingPurchase(newPurchase);
     });
 
     // Reset Form
@@ -173,8 +323,8 @@ export const PurchasesView: React.FC<Props> = () => {
     setInwardItems([]);
     setPaidAmount('');
     setInwardNotes('');
+    setProductSearch('');
     triggerBackgroundCloudSync();
-    alert(`Stock inward successfully recorded! Stock quantities have been updated.`);
   };
 
   // Add Supplier
@@ -204,6 +354,83 @@ export const PurchasesView: React.FC<Props> = () => {
     triggerBackgroundCloudSync();
   };
 
+  // Record / Update Payment on a Pending or Partial Purchase Bill
+  const handleRecordPaymentOnBill = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!viewingPurchase || !viewingPurchase.id) return;
+
+    const payNow = parseFloat(paymentAmountInput);
+    if (isNaN(payNow) || payNow <= 0) {
+      alert('Please enter a valid payment amount.');
+      return;
+    }
+
+    const currentPaid = viewingPurchase.paymentStatus === 'paid'
+      ? viewingPurchase.totalCost
+      : (viewingPurchase.paidAmount || 0);
+
+    const remainingDue = Math.max(0, viewingPurchase.totalCost - currentPaid);
+    const actualPayment = Math.min(payNow, remainingDue);
+
+    const newPaidTotal = currentPaid + actualPayment;
+    const newStatus: 'paid' | 'partial' = newPaidTotal >= viewingPurchase.totalCost ? 'paid' : 'partial';
+
+    await db.transaction('rw', [db.purchases, db.suppliers], async () => {
+      await db.purchases.update(viewingPurchase.id!, {
+        paidAmount: newPaidTotal,
+        paymentStatus: newStatus,
+      });
+
+      const sup = await db.suppliers.get(viewingPurchase.supplierId);
+      if (sup) {
+        await db.suppliers.update(sup.id!, {
+          pendingBalance: Math.max(0, (sup.pendingBalance || 0) - actualPayment),
+        });
+      }
+    });
+
+    // Update local state for viewing
+    const updated: Purchase = {
+      ...viewingPurchase,
+      paidAmount: newPaidTotal,
+      paymentStatus: newStatus,
+    };
+    setViewingPurchase(updated);
+    setIsRecordPaymentOpen(false);
+    setPaymentAmountInput('');
+    triggerBackgroundCloudSync();
+  };
+
+  // Build the live shareable bill message for viewingPurchase
+  const activeBillMessage = useMemo(() => {
+    if (!viewingPurchase) return '';
+    const sup = suppliers.find((s) => s.id === viewingPurchase.supplierId);
+    return buildStockInwardMessage(viewingPurchase, sup, settings);
+  }, [viewingPurchase, suppliers, settings]);
+
+  const handleCopyMessage = () => {
+    if (!activeBillMessage) return;
+    navigator.clipboard.writeText(activeBillMessage);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  };
+
+  const handleWhatsAppShare = () => {
+    if (!viewingPurchase) return;
+    const sup = suppliers.find((s) => s.id === viewingPurchase.supplierId);
+    const phone = viewingPurchase.supplierPhone || sup?.phone || '';
+    const url = getWhatsAppClickUrl(phone, activeBillMessage);
+    window.open(url, '_blank');
+  };
+
+  const handleSmsShare = () => {
+    if (!viewingPurchase) return;
+    const sup = suppliers.find((s) => s.id === viewingPurchase.supplierId);
+    const phone = viewingPurchase.supplierPhone || sup?.phone || '';
+    const url = getSmsClickUrl(phone, activeBillMessage);
+    window.open(url, '_blank');
+  };
+
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
       {/* Top Header */}
@@ -211,17 +438,17 @@ export const PurchasesView: React.FC<Props> = () => {
         <div>
           <h2 className="text-xl lg:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Truck className="w-6 h-6 text-kirana-600" />
-            Stock Inward & Supplier Management
+            Stock Inward &amp; Supplier Management
           </h2>
-          <p className="text-xs text-slate-500">
-            Record wholesale purchase invoices, increase inventory stock automatically, track supplier balances
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Record wholesale purchases, update inventory stock quantities automatically, track paid / pending status, and share bill messages.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsSupplierModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all"
+            className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all cursor-pointer"
           >
             <Building className="w-4 h-4 text-slate-500" />
             <span>Add Supplier</span>
@@ -229,7 +456,7 @@ export const PurchasesView: React.FC<Props> = () => {
 
           <button
             onClick={() => setIsNewInwardOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-kirana-700 hover:bg-kirana-800 text-white rounded-xl text-xs font-bold shadow-md shadow-kirana-700/20 transition-all"
+            className="flex items-center gap-1.5 px-4 py-2 bg-kirana-700 hover:bg-kirana-800 text-white rounded-xl text-xs font-bold shadow-md shadow-kirana-700/20 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>New Stock Inward</span>
@@ -237,37 +464,130 @@ export const PurchasesView: React.FC<Props> = () => {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-2 text-xs font-bold">
-        <button
-          onClick={() => setActiveTab('inward')}
-          className={`px-4 py-2 rounded-xl transition-all ${
-            activeTab === 'inward'
-              ? 'bg-kirana-700 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'
-          }`}
-        >
-          Purchase Bills ({purchases.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('suppliers')}
-          className={`px-4 py-2 rounded-xl transition-all ${
-            activeTab === 'suppliers'
-              ? 'bg-kirana-700 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'
-          }`}
-        >
-          Suppliers Directory ({suppliers.length})
-        </button>
+      {/* Summary Metrics Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold">
+            <span>Total Inward Bills</span>
+            <FileText className="w-4 h-4 text-kirana-600" />
+          </div>
+          <div className="text-xl font-black text-slate-900 dark:text-white mt-1">
+            {stats.totalBills}
+          </div>
+          <div className="text-[10px] text-slate-400 mt-0.5">Purchases recorded</div>
+        </div>
+
+        <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold">
+            <span>Total Purchases</span>
+            <Truck className="w-4 h-4 text-blue-600" />
+          </div>
+          <div className="text-xl font-black text-slate-900 dark:text-white mt-1">
+            {formatINR(stats.totalPurchasesAmt)}
+          </div>
+          <div className="text-[10px] text-slate-400 mt-0.5">Wholesale inventory value</div>
+        </div>
+
+        <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold">
+            <span>Total Paid Amount</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+            {formatINR(stats.totalPaidAmt)}
+          </div>
+          <div className="text-[10px] text-emerald-600/80 mt-0.5">Settled to suppliers</div>
+        </div>
+
+        <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold">
+            <span>Supplier Credit Due</span>
+            <AlertTriangle className="w-4 h-4 text-rose-500" />
+          </div>
+          <div className="text-xl font-black text-rose-600 dark:text-rose-400 mt-1">
+            {formatINR(stats.totalPendingAmt)}
+          </div>
+          <div className="text-[10px] text-rose-500/80 mt-0.5">Payment pending</div>
+        </div>
+      </div>
+
+      {/* Tabs and Search / Filter Controls */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-3">
+        <div className="flex items-center gap-2 text-xs font-bold">
+          <button
+            onClick={() => setActiveTab('inward')}
+            className={`px-4 py-2 rounded-xl transition-all cursor-pointer ${
+              activeTab === 'inward'
+                ? 'bg-kirana-700 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            Purchase Bills ({purchases.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('suppliers')}
+            className={`px-4 py-2 rounded-xl transition-all cursor-pointer ${
+              activeTab === 'suppliers'
+                ? 'bg-kirana-700 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            Suppliers Directory ({suppliers.length})
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* Search Box */}
+          <div className="relative flex-1 sm:w-64">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder={activeTab === 'inward' ? 'Search bill #, supplier, item...' : 'Search supplier name, phone...'}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-kirana-500"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Payment Status Filter (for Inward tab) */}
+          {activeTab === 'inward' && (
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="px-2.5 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-700 dark:text-slate-200 font-semibold focus:outline-hidden cursor-pointer"
+            >
+              <option value="all">All Status</option>
+              <option value="paid">✅ Paid</option>
+              <option value="pending">⏳ Pending (Credit)</option>
+              <option value="partial">⚠️ Partial</option>
+            </select>
+          )}
+        </div>
       </div>
 
       {/* Inward Purchases Tab */}
       {activeTab === 'inward' && (
         <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            {purchases.length === 0 ? (
-              <div className="py-16 text-center text-slate-400 text-xs">
-                No stock purchases recorded yet. Click &ldquo;New Stock Inward&rdquo; to add wholesale purchases.
+            {filteredPurchases.length === 0 ? (
+              <div className="py-16 text-center text-slate-400 text-xs space-y-2">
+                <Truck className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600" />
+                <p>No stock purchases match your search or filter.</p>
+                <button
+                  onClick={() => setIsNewInwardOpen(true)}
+                  className="px-4 py-2 bg-kirana-700 hover:bg-kirana-800 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-sm mt-2 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Create Stock Inward</span>
+                </button>
               </div>
             ) : (
               <table className="w-full text-left text-xs">
@@ -279,52 +599,87 @@ export const PurchasesView: React.FC<Props> = () => {
                     <th className="py-3 px-4">Items Received</th>
                     <th className="py-3 px-4">Payment Status</th>
                     <th className="py-3 px-4 text-right">Total Cost</th>
-                    <th className="py-3 px-4 text-center">View</th>
+                    <th className="py-3 px-4 text-right">Paid / Balance</th>
+                    <th className="py-3 px-4 text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                  {purchases.map((pur) => (
-                    <tr
-                      key={pur.id}
-                      className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors"
-                    >
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
-                        {pur.purchaseInvoiceNo}
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                        {formatDate(pur.date)}
-                      </td>
-                      <td className="py-3 px-4 font-bold text-slate-800 dark:text-slate-200">
-                        {pur.supplierName}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
-                        {pur.items.length} items
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded font-bold text-[10px] uppercase ${
-                            pur.paymentStatus === 'paid'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {pur.paymentStatus}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right font-black text-slate-900 dark:text-white">
-                        {formatINR(pur.totalCost)}
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <button
-                          onClick={() => setViewingPurchase(pur)}
-                          className="p-1.5 text-kirana-700 hover:bg-kirana-50 rounded-lg transition-colors"
-                          title="View Inward Items"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredPurchases.map((pur) => {
+                    const isPaid = pur.paymentStatus === 'paid';
+                    const isPartial = pur.paymentStatus === 'partial';
+                    const paid = isPaid ? pur.totalCost : (pur.paidAmount || 0);
+                    const due = Math.max(0, pur.totalCost - paid);
+
+                    return (
+                      <tr
+                        key={pur.id}
+                        className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors"
+                      >
+                        <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
+                          {pur.purchaseInvoiceNo}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                          {formatDate(pur.date)}
+                        </td>
+                        <td className="py-3 px-4 font-bold text-slate-800 dark:text-slate-200">
+                          <div>{pur.supplierName}</div>
+                          {pur.supplierPhone && (
+                            <span className="text-[10px] text-slate-400 font-mono font-normal">
+                              {pur.supplierPhone}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                            {pur.items.length} items
+                          </span>
+                          <span className="text-[10px] text-slate-400 block truncate max-w-[150px]">
+                            {pur.items.map((i) => i.productName).join(', ')}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold text-[10px] uppercase shadow-2xs ${
+                              isPaid
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : isPartial
+                                ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300'
+                                : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                            }`}
+                          >
+                            {isPaid ? <CheckCircle2 className="w-3 h-3" /> : isPartial ? <Clock className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
+                            <span>{isPaid ? 'Paid' : isPartial ? 'Partial' : 'Pending'}</span>
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right font-black text-slate-900 dark:text-white">
+                          {formatINR(pur.totalCost)}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="font-semibold text-emerald-600 dark:text-emerald-400">
+                            Paid: {formatINR(paid)}
+                          </div>
+                          {due > 0 && (
+                            <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                              Due: {formatINR(due)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <button
+                            onClick={() => {
+                              setViewingPurchase(pur);
+                              setIsRecordPaymentOpen(false);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-kirana-50 hover:bg-kirana-100 dark:bg-kirana-950/60 dark:hover:bg-kirana-900/60 text-kirana-700 dark:text-kirana-300 rounded-lg font-bold text-[11px] transition-colors cursor-pointer"
+                            title="View Inward Bill & Share Message"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>View &amp; Bill Message</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -332,13 +687,13 @@ export const PurchasesView: React.FC<Props> = () => {
         </div>
       )}
 
-      {/* Suppliers Tab */}
+      {/* Suppliers Directory Tab */}
       {activeTab === 'suppliers' && (
         <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            {suppliers.length === 0 ? (
+            {filteredSuppliers.length === 0 ? (
               <div className="py-16 text-center text-slate-400 text-xs">
-                No suppliers registered yet. Click &ldquo;Add Supplier&rdquo; to create wholesale distributors.
+                No suppliers match your search. Click &ldquo;Add Supplier&rdquo; to register wholesale distributors.
               </div>
             ) : (
               <table className="w-full text-left text-xs">
@@ -349,11 +704,11 @@ export const PurchasesView: React.FC<Props> = () => {
                     <th className="py-3 px-4">Address / Godown</th>
                     <th className="py-3 px-4">GSTIN</th>
                     <th className="py-3 px-4 text-right">Lifetime Purchases</th>
-                    <th className="py-3 px-4 text-right">Pending Balance</th>
+                    <th className="py-3 px-4 text-right">Pending Balance (उधारी)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                  {suppliers.map((sup) => (
+                  {filteredSuppliers.map((sup) => (
                     <tr
                       key={sup.id}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors"
@@ -362,7 +717,17 @@ export const PurchasesView: React.FC<Props> = () => {
                         {sup.name}
                       </td>
                       <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
-                        {sup.phone || '—'}
+                        {sup.phone ? (
+                          <a
+                            href={`tel:${sup.phone}`}
+                            className="text-kirana-600 dark:text-kirana-400 hover:underline flex items-center gap-1"
+                          >
+                            <Phone className="w-3 h-3" />
+                            <span>{sup.phone}</span>
+                          </a>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="py-3 px-4 text-slate-500 max-w-[200px] truncate">
                         {sup.address || '—'}
@@ -373,8 +738,16 @@ export const PurchasesView: React.FC<Props> = () => {
                       <td className="py-3 px-4 text-right font-bold text-slate-900 dark:text-white">
                         {formatINR(sup.totalPurchases || 0)}
                       </td>
-                      <td className="py-3 px-4 text-right font-black text-red-600">
-                        {formatINR(sup.pendingBalance || 0)}
+                      <td className="py-3 px-4 text-right font-black">
+                        {(sup.pendingBalance || 0) > 0 ? (
+                          <span className="text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded">
+                            {formatINR(sup.pendingBalance)}
+                          </span>
+                        ) : (
+                          <span className="text-emerald-600 dark:text-emerald-400">
+                            ₹0 (Cleared)
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -388,34 +761,43 @@ export const PurchasesView: React.FC<Props> = () => {
       {/* New Stock Inward Modal */}
       {isNewInwardOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-2xl w-full my-8 overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col max-h-[90vh] text-xs">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-2xl w-full my-8 overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col max-h-[90vh] text-xs">
             <div className="p-4 border-b border-slate-100 dark:border-slate-700 bg-kirana-50 dark:bg-kirana-950/40 flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-                <Truck className="w-4 h-4 text-kirana-700" />
-                Record Stock Inward (Wholesale Purchase)
+              <h3 className="font-extrabold text-slate-900 dark:text-white text-sm flex items-center gap-2">
+                <Truck className="w-4 h-4 text-kirana-700 dark:text-kirana-400" />
+                <span>Record Stock Inward (Wholesale Purchase / माल आवक)</span>
               </h3>
               <button
                 onClick={() => setIsNewInwardOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSaveStockInward} className="p-5 overflow-y-auto space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 dark:text-slate-300">Supplier *</label>
+                  <div className="flex items-center justify-between">
+                    <label className="font-semibold text-slate-700 dark:text-slate-300">Supplier *</label>
+                    <button
+                      type="button"
+                      onClick={() => setIsSupplierModalOpen(true)}
+                      className="text-[10px] text-kirana-600 dark:text-kirana-400 font-bold hover:underline"
+                    >
+                      + New Supplier
+                    </button>
+                  </div>
                   <select
                     required
                     value={selectedSupplierId}
                     onChange={(e) => setSelectedSupplierId(e.target.value ? Number(e.target.value) : '')}
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900"
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 font-semibold"
                   >
-                    <option value="">Select Supplier</option>
+                    <option value="">Select Supplier...</option>
                     {suppliers.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name}
+                        {s.name} {s.phone ? `(${s.phone})` : ''}
                       </option>
                     ))}
                   </select>
@@ -436,12 +818,31 @@ export const PurchasesView: React.FC<Props> = () => {
               </div>
 
               {/* Add Items to Inward Subform */}
-              <div className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                <span className="font-bold text-slate-700 dark:text-slate-300 block">
-                  Add Product to Purchase Bill:
-                </span>
+              <div className="p-4 bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Package className="w-4 h-4 text-kirana-600" />
+                    <span>Select &amp; Add Products Received:</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsQuickAddProductOpen(true)}
+                    className="px-2.5 py-1 bg-kirana-100 hover:bg-kirana-200 dark:bg-kirana-900/80 dark:hover:bg-kirana-800 text-kirana-800 dark:text-kirana-200 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Quick Add New Item</span>
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                  <div className="sm:col-span-6">
+                  <div className="sm:col-span-6 space-y-1">
+                    <input
+                      type="text"
+                      placeholder="Type to filter product name / barcode..."
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-[11px]"
+                    />
                     <select
                       value={selectedProductId}
                       onChange={(e) => {
@@ -452,18 +853,19 @@ export const PurchasesView: React.FC<Props> = () => {
                           if (p) setItemCost(p.purchasePrice.toString());
                         }
                       }}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800"
+                      className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 font-medium"
                     >
-                      <option value="">Select Product...</option>
-                      {products.map((p) => (
+                      <option value="">Choose item ({filteredProducts.length} items available)...</option>
+                      {filteredProducts.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name} ({p.unit})
+                          {p.name} ({p.unit}) — Current Stock: {p.stockQuantity}
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  <div className="sm:col-span-3">
+                  <div className="sm:col-span-3 space-y-1">
+                    <label className="text-[10px] font-semibold text-slate-500 block">Quantity Received</label>
                     <input
                       type="number"
                       step="any"
@@ -471,58 +873,64 @@ export const PurchasesView: React.FC<Props> = () => {
                       placeholder="Qty"
                       value={itemQuantity}
                       onChange={(e) => setItemQuantity(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 font-bold"
+                      className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 font-bold"
                     />
                   </div>
 
-                  <div className="sm:col-span-3 flex gap-1">
-                    <input
-                      type="number"
-                      step="any"
-                      placeholder="Cost (₹)"
-                      value={itemCost}
-                      onChange={(e) => setItemCost(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddItemToInward}
-                      disabled={!selectedProductId}
-                      className="px-3 py-1.5 bg-kirana-700 hover:bg-kirana-800 text-white rounded-lg font-bold disabled:opacity-50"
-                    >
-                      Add
-                    </button>
+                  <div className="sm:col-span-3 space-y-1">
+                    <label className="text-[10px] font-semibold text-slate-500 block">Purchase Cost (₹)</label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="number"
+                        step="any"
+                        placeholder="Cost (₹)"
+                        value={itemCost}
+                        onChange={(e) => setItemCost(e.target.value)}
+                        className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 font-mono font-bold"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddItemToInward}
+                        disabled={!selectedProductId}
+                        className="px-3.5 py-2 bg-kirana-700 hover:bg-kirana-800 text-white rounded-xl font-bold disabled:opacity-50 transition-all cursor-pointer shadow-xs"
+                      >
+                        Add
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
 
               {/* Added Items List */}
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <span className="font-bold text-slate-700 dark:text-slate-300 block">
                   Items in this Inward ({inwardItems.length})
                 </span>
                 {inwardItems.length === 0 ? (
-                  <p className="text-slate-400 py-3 text-center italic">No items added yet.</p>
+                  <p className="text-slate-400 py-4 text-center italic bg-slate-50 dark:bg-slate-900/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+                    No items added yet. Select a product and click &ldquo;Add&rdquo;.
+                  </p>
                 ) : (
-                  <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden divide-y divide-slate-100">
+                  <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-700">
                     {inwardItems.map((item, idx) => (
-                      <div key={idx} className="p-2 flex items-center justify-between bg-white dark:bg-slate-800">
+                      <div key={idx} className="p-3 flex items-center justify-between bg-white dark:bg-slate-800">
                         <div>
-                          <span className="font-bold text-slate-800 dark:text-white">
+                          <span className="font-bold text-slate-800 dark:text-white block">
                             {item.productName}
                           </span>
-                          <span className="text-[10px] text-slate-400 ml-2">
-                            {item.quantity} {item.unit} @ {formatINR(item.costPrice)}
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {item.quantity} {item.unit} × {formatINR(item.costPrice)}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-3">
                           <span className="font-black text-slate-900 dark:text-white">
                             {formatINR(item.total)}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(idx)}
-                            className="text-red-500 hover:text-red-700 p-1"
+                            className="text-red-500 hover:text-red-700 p-1.5 hover:bg-red-50 rounded-lg cursor-pointer"
+                            title="Remove"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -534,40 +942,64 @@ export const PurchasesView: React.FC<Props> = () => {
               </div>
 
               {/* Payment Details */}
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700 dark:text-slate-300">Payment Status</label>
-                  <select
-                    value={paymentStatus}
-                    onChange={(e) => setPaymentStatus(e.target.value as any)}
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900"
-                  >
-                    <option value="paid">Fully Paid</option>
-                    <option value="partial">Partially Paid</option>
-                    <option value="pending">Payment Pending (Supplier Credit)</option>
-                  </select>
+              <div className="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <span className="font-bold text-slate-800 dark:text-slate-200 block">
+                  Payment Status &amp; Settlement (भुगतान स्थिति):
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="font-semibold text-slate-700 dark:text-slate-300">Payment Status *</label>
+                    <select
+                      value={paymentStatus}
+                      onChange={(e) => setPaymentStatus(e.target.value as any)}
+                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 font-bold"
+                    >
+                      <option value="paid">✅ Fully Paid (पूरा भुगतान कर दिया)</option>
+                      <option value="pending">⏳ Payment Pending (Supplier Credit / उधारी)</option>
+                      <option value="partial">⚠️ Partially Paid (कुछ भुगतान, कुछ बाकी)</option>
+                    </select>
+                  </div>
+
+                  {paymentStatus === 'partial' && (
+                    <div className="space-y-1">
+                      <label className="font-semibold text-slate-700 dark:text-slate-300">
+                        Amount Paid Now (₹) *
+                      </label>
+                      <input
+                        type="number"
+                        max={inwardTotalCost}
+                        placeholder="e.g. 5000"
+                        value={paidAmount}
+                        onChange={(e) => setPaidAmount(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 font-bold"
+                      />
+                    </div>
+                  )}
+
+                  {paymentStatus === 'pending' && (
+                    <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl text-amber-800 dark:text-amber-200 text-[11px] flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+                      <span>The full bill amount ({formatINR(inwardTotalCost)}) will be recorded as pending credit on the supplier.</span>
+                    </div>
+                  )}
                 </div>
 
-                {paymentStatus === 'partial' && (
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-700 dark:text-slate-300">
-                      Amount Paid Now (₹)
-                    </label>
-                    <input
-                      type="number"
-                      max={inwardTotalCost}
-                      placeholder="e.g. 5000"
-                      value={paidAmount}
-                      onChange={(e) => setPaidAmount(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900"
-                    />
-                  </div>
-                )}
+                <div className="space-y-1 pt-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-300">Notes / Vehicle No / Delivery Remarks</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Tempo UP-14-1234, Driver Suresh"
+                    value={inwardNotes}
+                    onChange={(e) => setInwardNotes(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900"
+                  />
+                </div>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t font-black text-sm">
-                <span>Total Inward Cost:</span>
-                <span className="text-kirana-800 dark:text-kirana-400">
+              {/* Total Summary */}
+              <div className="flex items-center justify-between p-3 bg-kirana-50 dark:bg-kirana-950/40 rounded-xl border border-kirana-200 dark:border-kirana-900 font-black text-sm">
+                <span>Total Inward Bill Amount:</span>
+                <span className="text-kirana-800 dark:text-kirana-300 text-base">
                   {formatINR(inwardTotalCost)}
                 </span>
               </div>
@@ -576,16 +1008,125 @@ export const PurchasesView: React.FC<Props> = () => {
                 <button
                   type="button"
                   onClick={() => setIsNewInwardOpen(false)}
-                  className="px-4 py-2 text-slate-600 font-medium"
+                  className="px-4 py-2 text-slate-600 hover:text-slate-800 dark:text-slate-300 font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={inwardItems.length === 0}
-                  className="px-5 py-2 bg-kirana-700 hover:bg-kirana-800 disabled:opacity-50 text-white font-bold rounded-xl shadow-md"
+                  className="px-5 py-2.5 bg-kirana-700 hover:bg-kirana-800 disabled:opacity-50 text-white font-bold rounded-xl shadow-md cursor-pointer transition-all active:scale-98"
                 >
-                  Confirm Inward & Increase Stock
+                  Confirm Inward &amp; Update Stock
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Add New Product Modal */}
+      {isQuickAddProductOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-700 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-extrabold text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
+                <Plus className="w-4 h-4 text-kirana-600" />
+                <span>Quick Add Product to Inventory</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsQuickAddProductOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleQuickAddProduct} className="space-y-3">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300">Product Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Fortune Sunflower Oil 1L"
+                  value={newProdName}
+                  onChange={(e) => setNewProdName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-300">Category</label>
+                  <input
+                    type="text"
+                    placeholder="Groceries, Spices..."
+                    value={newProdCategory}
+                    onChange={(e) => setNewProdCategory(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-300">Unit *</label>
+                  <select
+                    value={newProdUnit}
+                    onChange={(e) => setNewProdUnit(e.target.value as any)}
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 font-semibold"
+                  >
+                    <option value="packet">Packet (pkt)</option>
+                    <option value="kg">Kilogram (kg)</option>
+                    <option value="g">Gram (g)</option>
+                    <option value="litre">Litre (L)</option>
+                    <option value="ml">Millilitre (ml)</option>
+                    <option value="piece">Piece (pc)</option>
+                    <option value="box">Box</option>
+                    <option value="dozen">Dozen</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-300">Wholesale Cost (₹) *</label>
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    placeholder="e.g. 110"
+                    value={newProdCost}
+                    onChange={(e) => setNewProdCost(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 font-bold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-300">Customer Selling (₹)</label>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="e.g. 125"
+                    value={newProdSelling}
+                    onChange={(e) => setNewProdSelling(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2 border-t">
+                <button
+                  type="button"
+                  onClick={() => setIsQuickAddProductOpen(false)}
+                  className="px-4 py-2 text-slate-600 font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-kirana-700 text-white font-bold rounded-xl shadow-md"
+                >
+                  Save &amp; Select Item
                 </button>
               </div>
             </form>
@@ -596,9 +1137,9 @@ export const PurchasesView: React.FC<Props> = () => {
       {/* Supplier Modal */}
       {isSupplierModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-700 space-y-4 text-xs">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-700 space-y-4 text-xs">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="font-bold text-slate-900 dark:text-white text-sm">Add New Supplier</h3>
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm">Add New Supplier (आपूर्तिकर्ता)</h3>
               <button onClick={() => setIsSupplierModalOpen(false)}>
                 <X className="w-5 h-5 text-slate-400" />
               </button>
@@ -610,7 +1151,7 @@ export const PurchasesView: React.FC<Props> = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Delhi Grain Traders"
+                  placeholder="e.g. Shree Ram Agro Traders"
                   value={supName}
                   onChange={(e) => setSupName(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900"
@@ -618,7 +1159,7 @@ export const PurchasesView: React.FC<Props> = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="font-semibold text-slate-700 dark:text-slate-300">Contact Phone</label>
+                <label className="font-semibold text-slate-700 dark:text-slate-300">Contact Phone (Mobile / WhatsApp)</label>
                 <input
                   type="tel"
                   placeholder="e.g. 9810012345"
@@ -632,7 +1173,7 @@ export const PurchasesView: React.FC<Props> = () => {
                 <label className="font-semibold text-slate-700 dark:text-slate-300">Address / Wholesale Mandi</label>
                 <input
                   type="text"
-                  placeholder="e.g. Naya Bazar, Chandni Chowk"
+                  placeholder="e.g. Main Anaj Mandi, Shop #4"
                   value={supAddress}
                   onChange={(e) => setSupAddress(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900"
@@ -646,7 +1187,7 @@ export const PurchasesView: React.FC<Props> = () => {
                   placeholder="e.g. 07AAACD1234F1Z9"
                   value={supGstin}
                   onChange={(e) => setSupGstin(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 font-mono"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 font-mono uppercase"
                 />
               </div>
 
@@ -660,7 +1201,7 @@ export const PurchasesView: React.FC<Props> = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-kirana-700 text-white font-bold rounded-xl shadow-md"
+                  className="px-5 py-2 bg-kirana-700 text-white font-bold rounded-xl shadow-md cursor-pointer"
                 >
                   Save Supplier
                 </button>
@@ -670,41 +1211,199 @@ export const PurchasesView: React.FC<Props> = () => {
         </div>
       )}
 
-      {/* View Inward Modal */}
+      {/* View Inward Modal & Live Bill Message Sharing */}
       {viewingPurchase && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-lg w-full p-5 border border-slate-200 dark:border-slate-700 space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-lg w-full my-6 p-5 sm:p-6 border border-slate-200 dark:border-slate-700 space-y-4 text-xs">
+            {/* Header */}
+            <div className="flex items-start justify-between border-b pb-3">
               <div>
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">
-                  Inward Bill: {viewingPurchase.purchaseInvoiceNo}
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Supplier: {viewingPurchase.supplierName} • {formatDate(viewingPurchase.date)}
+                <div className="flex items-center gap-2">
+                  <h3 className="font-black text-slate-900 dark:text-white text-base">
+                    Bill #{viewingPurchase.purchaseInvoiceNo}
+                  </h3>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold text-[10px] uppercase ${
+                      viewingPurchase.paymentStatus === 'paid'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : viewingPurchase.paymentStatus === 'partial'
+                        ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300'
+                        : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                    }`}
+                  >
+                    {viewingPurchase.paymentStatus === 'paid' ? 'PAID' : viewingPurchase.paymentStatus === 'partial' ? 'PARTIAL' : 'PENDING'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Supplier: <strong>{viewingPurchase.supplierName}</strong> • {formatDateTime(viewingPurchase.date)}
                 </p>
               </div>
-              <button onClick={() => setViewingPurchase(null)}>
-                <X className="w-5 h-5 text-slate-400" />
+              <button
+                onClick={() => setViewingPurchase(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
-              {viewingPurchase.items.map((it, idx) => (
-                <div key={idx} className="py-2 flex justify-between">
-                  <div>
-                    <span className="font-bold text-slate-800 dark:text-white">{it.productName}</span>
-                    <span className="text-[10px] text-slate-400 block">{it.quantity} {it.unit}</span>
+            {/* Inward Items Breakdown */}
+            <div className="space-y-1">
+              <span className="font-bold text-slate-700 dark:text-slate-300 text-[11px]">
+                Items Received ({viewingPurchase.items.length}):
+              </span>
+              <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700 border border-slate-200 dark:border-slate-700 rounded-xl p-2 bg-slate-50/50 dark:bg-slate-900/30">
+                {viewingPurchase.items.map((it, idx) => (
+                  <div key={idx} className="py-1.5 flex justify-between items-center text-xs">
+                    <div>
+                      <span className="font-bold text-slate-800 dark:text-white">{it.productName}</span>
+                      <span className="text-[10px] text-slate-400 block">
+                        {it.quantity} {it.unit} @ {formatINR(it.costPrice)}
+                      </span>
+                    </div>
+                    <span className="font-black text-slate-900 dark:text-white">
+                      {formatINR(it.total)}
+                    </span>
                   </div>
-                  <span className="font-black text-slate-900 dark:text-white">
-                    {formatINR(it.total)}
-                  </span>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
 
-            <div className="pt-3 border-t flex justify-between font-black text-sm">
-              <span>Total Bill Cost:</span>
-              <span>{formatINR(viewingPurchase.totalCost)}</span>
+            {/* Financial Summary & Payment Breakdown */}
+            <div className="p-3.5 bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+              <div className="flex justify-between font-bold text-xs">
+                <span>Total Bill Cost:</span>
+                <span className="text-slate-900 dark:text-white font-black text-sm">
+                  {formatINR(viewingPurchase.totalCost)}
+                </span>
+              </div>
+              <div className="flex justify-between text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                <span>Amount Paid:</span>
+                <span>
+                  {formatINR(
+                    viewingPurchase.paymentStatus === 'paid'
+                      ? viewingPurchase.totalCost
+                      : viewingPurchase.paidAmount || 0
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-between text-xs font-bold border-t border-slate-200 dark:border-slate-700 pt-1.5">
+                <span>Balance Due (बाकी उधारी):</span>
+                <span className={
+                  viewingPurchase.paymentStatus === 'paid'
+                    ? 'text-emerald-600 dark:text-emerald-400 font-black'
+                    : 'text-rose-600 dark:text-rose-400 font-black'
+                }>
+                  {viewingPurchase.paymentStatus === 'paid'
+                    ? '₹0 (Paid)'
+                    : formatINR(Math.max(0, viewingPurchase.totalCost - (viewingPurchase.paidAmount || 0)))}
+                </span>
+              </div>
+
+              {/* Record Payment Action if bill is pending or partial */}
+              {viewingPurchase.paymentStatus !== 'paid' && (
+                <div className="pt-2">
+                  {!isRecordPaymentOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const due = Math.max(0, viewingPurchase.totalCost - (viewingPurchase.paidAmount || 0));
+                        setPaymentAmountInput(due.toString());
+                        setIsRecordPaymentOpen(true);
+                      }}
+                      className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                    >
+                      <DollarSign className="w-3.5 h-3.5" />
+                      <span>Record Payment to Supplier (भुगतान दर्ज करें)</span>
+                    </button>
+                  ) : (
+                    <form onSubmit={handleRecordPaymentOnBill} className="p-2.5 bg-white dark:bg-slate-800 rounded-xl border border-emerald-300 dark:border-emerald-700 space-y-2">
+                      <label className="text-[10px] font-bold text-slate-700 dark:text-slate-300 block">
+                        Enter Amount Paid to {viewingPurchase.supplierName} (₹):
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          step="any"
+                          required
+                          max={Math.max(0, viewingPurchase.totalCost - (viewingPurchase.paidAmount || 0))}
+                          value={paymentAmountInput}
+                          onChange={(e) => setPaymentAmountInput(e.target.value)}
+                          className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold font-mono"
+                        />
+                        <button
+                          type="submit"
+                          className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg font-bold text-xs cursor-pointer"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsRecordPaymentOpen(false)}
+                          className="px-2 py-1.5 text-slate-500 text-xs"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Bill Message Preview & 1-Tap Share Actions */}
+            <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-700">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 text-xs">
+                  <Share2 className="w-3.5 h-3.5 text-kirana-600" />
+                  <span>Stock Inward Bill Message (WhatsApp / SMS):</span>
+                </span>
+                <span className="text-[10px] text-slate-400">Paid / Not Paid Details Included</span>
+              </div>
+
+              {/* Message Box */}
+              <div className="p-3 bg-slate-100 dark:bg-slate-900 rounded-xl font-mono text-[11px] text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed max-h-36 overflow-y-auto select-all border border-slate-200 dark:border-slate-800">
+                {activeBillMessage}
+              </div>
+
+              {/* Share Buttons */}
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleWhatsAppShare}
+                  className="py-2.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>WhatsApp</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSmsShare}
+                  className="py-2.5 px-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                >
+                  <Smartphone className="w-4 h-4" />
+                  <span>Send SMS</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyMessage}
+                  className="py-2.5 px-2 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-white rounded-xl font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                >
+                  {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                  <span>{copied ? 'Copied!' : 'Copy Text'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setViewingPurchase(null)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 rounded-xl font-bold"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
