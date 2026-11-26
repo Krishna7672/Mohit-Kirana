@@ -54,6 +54,7 @@ export function App() {
   const [showInstallBanner, setShowInstallBanner] = useState(false);
 
   const handleTriggerSync = async () => {
+    if (!isAuthenticated) return;
     setIsSyncing(true);
     try {
       const res = await autoScanAndSyncData();
@@ -68,39 +69,9 @@ export function App() {
     }
   };
 
-  // Initialize DB & auto-scan data on every refresh/app start
+  // 1. Initialize local offline IndexedDB schema on mount
   useEffect(() => {
-    initializeDatabase()
-      .then(async () => {
-        if (typeof navigator !== 'undefined' && navigator.onLine) {
-          try {
-            const res = await syncBidirectional();
-            if (res.success && res.syncedCounts) {
-              setSyncStatus(`Cloud sync: ${res.syncedCounts.products} items & ${res.syncedCounts.customers} parties synced!`);
-              setTimeout(() => setSyncStatus(null), 3500);
-            }
-          } catch (e) {
-            console.warn('Initial cloud sync warning:', e);
-          }
-        }
-        return handleTriggerSync();
-      })
-      .catch(console.error);
-
-    // Setup automatic background sync & realtime listeners to Supabase
-    setupAutoOnlineSync((status) => {
-      if (status.message) {
-        setSyncStatus(status.message);
-        setTimeout(() => setSyncStatus(null), 4000);
-      }
-    });
-
-    // Periodic 30-second heartbeat cloud sync when online
-    const syncInterval = setInterval(() => {
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        syncBidirectional().catch(() => {});
-      }
-    }, 30 * 1000);
+    initializeDatabase().catch(console.error);
 
     // Listen for beforeinstallprompt for PWA
     const handleBeforeInstall = (e: Event) => {
@@ -112,9 +83,50 @@ export function App() {
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-      clearInterval(syncInterval);
     };
   }, []);
+
+  // 2. Cloud Sync & Realtime Listeners: ONLY runs when user is verified/authenticated
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    // Initial bidirectional cloud sync upon verified store login
+    const performInitialSync = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        try {
+          const res = await syncBidirectional();
+          if (res.success && res.syncedCounts) {
+            setSyncStatus(`Cloud sync: ${res.syncedCounts.products} items & ${res.syncedCounts.customers} parties synced!`);
+            setTimeout(() => setSyncStatus(null), 3500);
+          }
+        } catch (e) {
+          console.warn('Initial cloud sync warning:', e);
+        }
+      }
+      return handleTriggerSync();
+    };
+
+    performInitialSync().catch(console.error);
+
+    // Setup automatic background sync & realtime listeners to Supabase
+    setupAutoOnlineSync((status) => {
+      if (status.message) {
+        setSyncStatus(status.message);
+        setTimeout(() => setSyncStatus(null), 4000);
+      }
+    });
+
+    // Periodic 30-second heartbeat cloud sync when online & authenticated
+    const syncInterval = setInterval(() => {
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        syncBidirectional().catch(() => {});
+      }
+    }, 30 * 1000);
+
+    return () => {
+      clearInterval(syncInterval);
+    };
+  }, [isAuthenticated]);
 
   // Theme effect: persist & update root <html> class
   useEffect(() => {

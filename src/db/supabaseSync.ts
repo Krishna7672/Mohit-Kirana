@@ -181,12 +181,11 @@ export async function syncBidirectional(): Promise<{
   isSyncInProgress = true;
 
   try {
-    // 0. Safety snapshot before modifying local DB
+    // 0. Clean up any legacy plaintext snapshots in localStorage for security
     try {
-      const backupJson = await exportDatabaseBackup();
-      localStorage.setItem('mohit_kirana_offline_snapshot', backupJson);
+      localStorage.removeItem('mohit_kirana_offline_snapshot');
     } catch (e) {
-      console.warn('Pre-sync snapshot warning:', e);
+      // ignore
     }
 
     // 1. Fetch Cloud tables in parallel (up to 50,000 rows each to prevent truncation)
