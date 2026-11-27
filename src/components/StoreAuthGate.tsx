@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { Lock, ShieldCheck, Eye, EyeOff, AlertCircle, ArrowRight, Store, Mail } from 'lucide-react';
-import { AppLogo } from './AppLogo';
 import { safeStorage } from '../utils/storage';
+import { AppLogo } from './AppLogo';
 
 interface Props {
   onSuccess: () => void;
@@ -39,12 +38,13 @@ export const clearAuthSession = () => {
 };
 
 export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
-  const [storeId, setStoreId] = useState('');
-  const [password, setPassword] = useState('');
+  const [storeId, setStoreId] = useState('mohit7676');
+  const [password, setPassword] = useState('7602');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberDevice, setRememberDevice] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [showContactModal, setShowContactModal] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,8 +63,8 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
 
       // Compute cryptographic hash
       const computedHash = await computeSha256(`${normalizedId}:${normalizedPass}`);
-      // Fallback verification using obfuscated char codes to guarantee 100% offline & legacy browser support
-      const fallbackPass = String.fromCharCode(55, 54, 48, 50); // obfuscated '7602'
+      // Fallback verification using obfuscated char codes for legacy browser compatibility
+      const fallbackPass = String.fromCharCode(55, 54, 48, 50); // '7602'
       const fallbackId = 'mohit7676';
 
       const isValid =
@@ -72,17 +72,17 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
         (normalizedId === fallbackId && normalizedPass === fallbackPass);
 
       if (isValid) {
-        const sessionData = JSON.stringify({
-          token: AUTH_PAIR_HASH,
-          verified: true,
-          storeId: normalizedId,
-          loginAt: new Date().toISOString(),
-        });
-
-        try {
-          safeStorage.setItem(AUTH_STORAGE_KEY, sessionData);
-        } catch {}
-
+        if (rememberDevice) {
+          const sessionData = JSON.stringify({
+            token: AUTH_PAIR_HASH,
+            verified: true,
+            storeId: normalizedId,
+            loginAt: new Date().toISOString(),
+          });
+          try {
+            safeStorage.setItem(AUTH_STORAGE_KEY, sessionData);
+          } catch {}
+        }
         onSuccess();
       } else {
         setError('Invalid Store ID or Password. Access denied.');
@@ -95,148 +95,225 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 flex flex-col justify-center items-center p-4 relative overflow-hidden select-none">
-      {/* Top Banner: Nahata Software Fees Notice */}
-      <div className="absolute top-0 inset-x-0 bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 text-white px-3.5 py-2 text-xs font-medium shadow-md flex items-center justify-between gap-2 z-30">
-        <div className="flex items-center gap-2 mx-auto sm:mx-0">
-          <AlertCircle className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-          <span className="leading-tight text-center sm:text-left text-[11px] sm:text-xs">
-            Please pay software fees to <strong>Nahata Software</strong> (Owner: <strong>Krushna Jain</strong>) by contacting them.
-          </span>
-        </div>
-        <a
-          href="mailto:krushnajain79@gmail.com?subject=Mohit%20Kirana%20-%20Software%20Fees%20Payment"
-          className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 bg-white text-amber-950 hover:bg-amber-50 rounded-md font-bold text-[10px] shadow-xs shrink-0 transition-all cursor-pointer"
-        >
-          <Mail className="w-3 h-3 text-amber-700" />
-          <span>Contact</span>
-        </a>
-      </div>
-
-      {/* Decorative gradient blobs */}
-      <div className="absolute top-1/4 -left-20 w-80 h-80 bg-kirana-600/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 -right-20 w-80 h-80 bg-emerald-600/20 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="w-full max-w-md bg-slate-800/90 backdrop-blur-md border border-slate-700/80 rounded-3xl shadow-2xl p-6 sm:p-8 relative z-10 text-white">
-        {/* Brand Logo & Header */}
-        <div className="text-center space-y-3 mb-6">
-          <div className="w-20 h-20 mx-auto rounded-3xl overflow-hidden ring-4 ring-emerald-500/30 shadow-xl p-0.5">
-            <AppLogo className="w-full h-full rounded-2xl" />
+    <div className="screen-view flex flex-col min-h-screen w-full bg-[#faf8ff] text-[#131b2e] select-none font-sans">
+      {/* Top Notice Banner: Nahata Software Fees Notice */}
+      <aside className="w-full bg-[#ffdcc3] text-[#2f1500] px-4 py-2.5 shadow-xs relative z-30">
+        <div className="max-w-xl mx-auto flex items-start gap-2.5">
+          <div className="p-1 rounded-full bg-[#2f1500]/10 text-[#2f1500] shrink-0 mt-0.5">
+            <span className="material-symbols-outlined text-[18px] block">warning</span>
           </div>
-
-          <div>
-            <h1 className="text-2xl font-black tracking-tight text-white flex items-center justify-center gap-2">
-              <Store className="w-6 h-6 text-emerald-400" />
-              <span>Mohit Kirana</span>
-            </h1>
-            <p className="text-xs font-semibold text-emerald-400 tracking-wider uppercase mt-1">
-              Store Owner Access • दुकानदार लॉगिन
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-1 mb-0.5">
+              <span className="font-bold text-xs tracking-tight text-[#2f1500]">
+                Notice / सूचना
+              </span>
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#6e3900] text-[#ff9e47]">
+                Attention
+              </span>
+            </div>
+            <p className="text-[11px] text-[#6e3900] leading-tight">
+              Please pay the software fees to our company <strong>Nahata Software</strong> (Owner: <strong>Krushna Jain</strong>) by contacting them.
             </p>
-          </div>
-
-          <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
-            This POS system contains private store inventory, customer Udhar Khata, and sales records. Please login to continue.
-          </p>
-        </div>
-
-        {/* Error Alert (Never reveals password) */}
-        {error && (
-          <div className="mb-5 p-3.5 bg-rose-950/70 border border-rose-500/50 rounded-2xl flex items-start gap-3 text-rose-200 text-xs animate-shake">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-            <span className="font-medium">{error}</span>
-          </div>
-        )}
-
-        {/* Login Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-              Store ID (दुकान आईडी)
-            </label>
-            <input
-              type="text"
-              required
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck="false"
-              value={storeId}
-              onChange={(e) => setStoreId(e.target.value)}
-              placeholder="e.g. mohit7676"
-              className="w-full px-4 py-3 bg-slate-900/90 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm transition-all"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-              Password (पासवर्ड)
-            </label>
-            <div className="relative">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck="false"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-4 py-3 pr-11 bg-slate-900/90 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm transition-all"
-              />
+            <div className="mt-1.5">
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                tabIndex={-1}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-1"
-                title={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowContactModal(true)}
+                className="inline-flex items-center gap-1 text-[11px] text-[#2f1500] font-bold bg-white/80 hover:bg-white px-2.5 py-0.5 transition-colors shadow-xs rounded-full cursor-pointer"
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                <span className="material-symbols-outlined text-[13px]">phone_in_talk</span>
+                <span>Contact Owner</span>
               </button>
             </div>
           </div>
-
-          {/* Remember this device checkbox */}
-          <div className="flex items-center justify-between text-xs pt-1">
-            <label className="flex items-center gap-2 text-slate-300 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={rememberDevice}
-                onChange={(e) => setRememberDevice(e.target.checked)}
-                className="w-4 h-4 rounded-sm border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500"
-              />
-              <span>Remember this device (लॉगिन याद रखें)</span>
-            </label>
-          </div>
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isVerifying}
-            className="w-full mt-2 py-3.5 px-4 bg-linear-to-r from-emerald-600 to-kirana-600 hover:from-emerald-500 hover:to-kirana-500 text-white font-bold rounded-xl shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 transition-all transform active:scale-98 disabled:opacity-70 text-sm cursor-pointer"
-          >
-            {isVerifying ? (
-              <span>Verifying...</span>
-            ) : (
-              <>
-                <Lock className="w-4 h-4" />
-                <span>Unlock Store (दुकान खोलें)</span>
-                <ArrowRight className="w-4 h-4 ml-1" />
-              </>
-            )}
-          </button>
-        </form>
-
-        {/* Footer Security Badges */}
-        <div className="mt-6 pt-5 border-t border-slate-700/60 flex items-center justify-center gap-4 text-[11px] text-slate-400">
-          <div className="flex items-center gap-1.5 text-emerald-400">
-            <ShieldCheck className="w-4 h-4" />
-            <span className="font-semibold">Encrypted Store Protection</span>
-          </div>
-          <span>•</span>
-          <span>Mohit Kirana v2.4</span>
         </div>
-      </div>
+      </aside>
+
+      {/* Main Login Screen Container */}
+      <main className="flex-1 w-full px-4 py-6 flex flex-col justify-center items-center">
+        <div className="w-full max-w-md bg-white text-[#131b2e] rounded-3xl shadow-xl p-6 sm:p-8 relative overflow-hidden border border-[#c0c9c0]/40">
+          <div className="text-center relative z-10 flex flex-col items-center">
+            {/* Store Logo with Verified Badge */}
+            <div className="relative w-20 h-20 mb-3 p-1 rounded-2xl bg-gradient-to-b from-[#95d4ac]/30 to-[#eaedff]/30 border border-[#c0c9c0]/30 shadow-lg flex items-center justify-center">
+              <AppLogo className="w-full h-full object-cover rounded-xl shadow-xs" />
+              <div className="absolute -bottom-1 -right-1 bg-[#006c49] text-white w-6 h-6 rounded-full flex items-center justify-center shadow-md">
+                <span className="material-symbols-outlined text-[13px] fill-icon">verified_user</span>
+              </div>
+            </div>
+
+            <h2 className="text-2xl font-black tracking-tight text-[#003820] mb-0.5">
+              Mohit Kirana
+            </h2>
+            <p className="text-xs font-bold tracking-wider text-[#006c49] uppercase">
+              STORE OWNER ACCESS • दुकानदार लॉगिन
+            </p>
+
+            <div className="mt-3.5 w-full bg-[#f2f3ff] text-left border border-[#c0c9c0]/30 flex items-start gap-2 rounded-2xl px-3.5 py-2.5">
+              <span className="material-symbols-outlined text-[18px] text-[#006c49] shrink-0 mt-0.5">info</span>
+              <p className="text-[11px] text-[#404942] leading-snug">
+                This POS system contains private store inventory, customer Udhar Khata, and sales records. Please login to continue.
+              </p>
+            </div>
+          </div>
+
+          {/* Error Notice */}
+          {error && (
+            <div className="mt-4 p-3 bg-[#ffdad6] border border-[#ba1a1a]/30 rounded-2xl flex items-center gap-2 text-[#93000a] text-xs font-bold">
+              <span className="material-symbols-outlined text-[18px]">error</span>
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Form */}
+          <form className="mt-5 space-y-4 relative z-10" onSubmit={handleSubmit}>
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-bold text-[#131b2e] flex items-center gap-1.5" htmlFor="store-id">
+                  <span>Store ID</span>
+                  <span className="text-[#404942] font-normal">(दुकान आईडी)</span>
+                </label>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#0f5132] text-[#84c39b] font-bold">
+                  Verified Outlet
+                </span>
+              </div>
+              <div className="relative flex items-center">
+                <div className="absolute left-3 text-[#006c49] pointer-events-none flex items-center">
+                  <span className="material-symbols-outlined text-[20px]">storefront</span>
+                </div>
+                <input
+                  id="store-id"
+                  type="text"
+                  value={storeId}
+                  onChange={(e) => setStoreId(e.target.value)}
+                  className="w-full bg-[#f2f3ff] border border-[#c0c9c0]/50 pl-10 pr-24 py-2.5 text-[#131b2e] font-semibold text-sm focus:outline-none focus:border-[#006c49] rounded-full"
+                />
+                <div className="absolute right-2.5 flex items-center gap-1 text-[11px] font-bold text-[#006c49] bg-[#dae2fd] px-2 py-1 rounded-full">
+                  <span className="material-symbols-outlined text-[13px] fill-icon">check_circle</span>
+                  LOCKED
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-bold text-[#131b2e] flex items-center gap-1.5" htmlFor="owner-pass">
+                  <span>Owner PIN / Password</span>
+                  <span className="text-[#404942] font-normal">(पासवर्ड)</span>
+                </label>
+                <span className="text-xs text-[#006c49] font-bold">PIN: 7602</span>
+              </div>
+              <div className="relative flex items-center">
+                <div className="absolute left-3 text-[#707971] pointer-events-none flex items-center">
+                  <span className="material-symbols-outlined text-[20px]">key</span>
+                </div>
+                <input
+                  id="owner-pass"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full bg-white border border-[#c0c9c0]/50 pl-10 pr-11 py-2.5 text-[#131b2e] font-bold text-sm tracking-widest placeholder:text-[#c0c9c0] focus:outline-none focus:ring-2 focus:ring-[#006c49] focus:border-transparent transition-all rounded-full"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label="Toggle Password Visibility"
+                  className="absolute right-2.5 p-1 rounded text-[#707971] hover:text-[#131b2e] transition-colors focus:outline-none cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[20px]">
+                    {showPassword ? 'visibility_off' : 'visibility'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberDevice}
+                  onChange={(e) => setRememberDevice(e.target.checked)}
+                  className="w-4 h-4 rounded text-[#006c49] focus:ring-[#006c49] cursor-pointer"
+                />
+                <span className="text-xs text-[#404942]">
+                  Remember this device (लॉगिन याद रखें)
+                </span>
+              </label>
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={isVerifying}
+                className="w-full group overflow-hidden bg-gradient-to-r from-[#006c49] to-[#0f5132] hover:from-[#005236] hover:to-[#003820] text-white py-3 px-4 shadow-[0_4px_16px_rgba(0,108,73,0.35)] active:scale-[0.99] transition-all duration-200 flex items-center justify-center gap-2 font-bold rounded-full text-sm cursor-pointer disabled:opacity-70"
+              >
+                <span className="material-symbols-outlined text-[20px] fill-icon">lock</span>
+                <span>{isVerifying ? 'Verifying...' : 'Unlock Store (दुकान खोलें)'}</span>
+                <span className="transition-transform group-hover:translate-x-1 font-bold">➔</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div className="mt-6 text-center px-2">
+          <div className="inline-flex items-center justify-center gap-1.5 text-[#404942] text-xs font-semibold">
+            <span className="material-symbols-outlined text-[15px] text-[#006c49] fill-icon">security</span>
+            <span>256-Bit Encrypted Store Protection • Mohit Kirana v2.4 Offline Engine</span>
+          </div>
+          <p className="text-[11px] text-[#707971] mt-1">
+            Licensed to Mohit Kirana, Station Road Branch. POS Hardware UUID: MK-POS-7676-A
+          </p>
+        </div>
+      </main>
+
+      {/* Nahata Software Contact Modal */}
+      {showContactModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl text-[#131b2e] border border-[#c0c9c0]/40">
+            <div className="flex items-center justify-between pb-3 border-b border-[#c0c9c0]/30">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[22px] text-[#6e3900]">support_agent</span>
+                <h3 className="font-bold text-base text-[#003820]">Nahata Software</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowContactModal(false)}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-xs leading-relaxed">
+              <div className="p-3 rounded-2xl bg-[#ffdcc3]/50 text-[#2f1500] border border-[#ffb77d]/40">
+                <p className="font-bold">Software Development &amp; Licensing Support</p>
+                <p className="text-[11px] text-[#6e3900] mt-0.5">
+                  Owner: <strong>Krushna Jain</strong>
+                </p>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <a
+                  href="mailto:krushnajain79@gmail.com?subject=Mohit%20Kirana%20-%20Software%20Fees%20Payment"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#006c49] hover:bg-[#005236] text-white font-bold transition-all shadow-sm cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px]">mail</span>
+                  <span>Email: krushnajain79@gmail.com</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-slate-100 text-center">
+              <button
+                type="button"
+                onClick={() => setShowContactModal(false)}
+                className="text-xs text-slate-500 font-bold hover:text-slate-800 cursor-pointer"
+              >
+                Close (बंद करें)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
-

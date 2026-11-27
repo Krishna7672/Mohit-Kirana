@@ -1,28 +1,5 @@
 import React, { useState } from 'react';
-import type { LucideIcon } from 'lucide-react';
 import { AppLogo } from './AppLogo';
-import {
-  LayoutDashboard,
-  ShoppingCart,
-  Package,
-  Users,
-  BookOpen,
-  Truck,
-  BarChart3,
-  Settings,
-  Store,
-  Moon,
-  Sun,
-  Lock,
-  RefreshCw,
-  Cloud,
-  ShieldCheck,
-  Menu,
-  X,
-  Sparkles,
-  ChevronRight,
-  LogOut
-} from 'lucide-react';
 
 export type ActiveTab =
   | 'dashboard'
@@ -38,7 +15,8 @@ export type ActiveTab =
 interface NavItem {
   id: ActiveTab;
   label: string;
-  icon: LucideIcon;
+  hindiLabel: string;
+  iconName: string;
   highlight?: boolean;
   badge?: number;
   badgeSoon?: string;
@@ -74,80 +52,83 @@ export const Navigation: React.FC<Props> = ({
   forceMobileLayout = false,
   onLogout,
 }) => {
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSideMenuOpen, setIsSideMenuOpen] = useState(false);
+  const [showSupportModal, setShowSupportModal] = useState(false);
 
   const navItems: NavItem[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'pos', label: 'POS Billing', icon: ShoppingCart, highlight: true },
-    { id: 'inventory', label: 'Inventory', icon: Package, badge: lowStockCount > 0 ? lowStockCount : undefined },
-    { id: 'customers', label: 'Customers', icon: Users },
-    { id: 'udhar', label: 'Udhar Khata', icon: BookOpen },
-    { id: 'credit-score', label: 'Credit Score', icon: ShieldCheck, badgeSoon: 'SOON' },
-    { id: 'purchases', label: 'Stock Inward', icon: Truck },
-    { id: 'reports', label: 'Reports', icon: BarChart3 },
-    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'dashboard', label: 'Dashboard', hindiLabel: 'होम', iconName: 'storefront' },
+    { id: 'pos', label: 'POS Billing', hindiLabel: 'बिलिंग', iconName: 'point_of_sale', highlight: true },
+    { id: 'inventory', label: 'Inventory', hindiLabel: 'सामान सूची', iconName: 'inventory_2', badge: lowStockCount > 0 ? lowStockCount : undefined },
+    { id: 'purchases', label: 'Stock Inward', hindiLabel: 'आवक माल', iconName: 'move_to_inbox' },
+    { id: 'customers', label: 'Customers', hindiLabel: 'ग्राहक विवरण', iconName: 'contacts' },
+    { id: 'udhar', label: 'Udhar Khata', hindiLabel: 'उधार खाता', iconName: 'menu_book' },
+    { id: 'reports', label: 'Reports', hindiLabel: 'दैनिक रिपोर्ट', iconName: 'insights' },
+    { id: 'credit-score', label: 'Kirana CIBIL', hindiLabel: 'क्रेडिट स्कोर', iconName: 'verified_user', badgeSoon: 'SOON' },
+    { id: 'settings', label: 'Settings', hindiLabel: 'दुकान व प्रिंटर', iconName: 'settings' },
   ];
+
+  const currentItem = navItems.find((n) => n.id === activeTab) || navItems[0];
 
   const handleSelectTab = (id: ActiveTab) => {
     setActiveTab(id);
-    setIsMobileMenuOpen(false);
+    setIsSideMenuOpen(false);
   };
 
   return (
     <>
-      {/* Desktop Sidebar (Left) - Fully reactive to Light/Dark Mode */}
-      <aside className={`no-print ${forceMobileLayout ? 'hidden' : 'hidden lg:flex'} flex-col w-64 bg-white dark:bg-kirana-950 text-slate-800 dark:text-white shrink-0 shadow-xl border-r border-slate-200 dark:border-kirana-900 z-30 transition-colors duration-200`}>
-        {/* Brand Header with New App Logo */}
-        <div className="p-4 flex items-center gap-3 border-b border-slate-200 dark:border-kirana-900/60 bg-slate-50/90 dark:bg-kirana-900/40 transition-colors">
-          <div className="w-11 h-11 rounded-2xl overflow-hidden shadow-xs ring-1 ring-slate-200 dark:ring-emerald-500/30 shrink-0">
-            <AppLogo className="w-full h-full" />
+      {/* 1. Desktop Left Sidebar (Visible on large screens when not forceMobile) */}
+      <aside className={`no-print ${forceMobileLayout ? 'hidden' : 'hidden lg:flex'} flex-col w-64 bg-white text-[#131b2e] shrink-0 shadow-lg border-r border-[#c0c9c0]/30 z-30 transition-colors duration-200 select-none`}>
+        {/* Brand Header */}
+        <div className="p-4 flex items-center gap-3 border-b border-[#c0c9c0]/30 bg-[#faf8ff]">
+          <div className="w-11 h-11 rounded-2xl overflow-hidden shadow-sm ring-1 ring-[#c0c9c0]/40 shrink-0">
+            <AppLogo className="w-full h-full object-cover" />
           </div>
           <div className="overflow-hidden min-w-0">
-            <h1 className="font-extrabold text-base tracking-tight text-slate-900 dark:text-white truncate">
+            <h1 className="font-extrabold text-base tracking-tight text-[#003820] truncate">
               {shopName || 'Mohit Kirana'}
             </h1>
-            <p className="text-[11px] text-kirana-700 dark:text-emerald-400 font-semibold truncate">Smart Grocery &amp; Khata</p>
+            <p className="text-[11px] text-[#006c49] font-bold truncate">Kirana Flow POS • Offline</p>
           </div>
         </div>
 
-        {/* Navigation Items */}
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+        {/* 9 Navigation Modules */}
+        <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto">
+          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#707971]">
+            Store Navigation (9 Modules)
+          </div>
           {navItems.map((item) => {
-            const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => handleSelectTab(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-xs transition-all ${
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl font-bold text-xs transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-kirana-600 text-white shadow-md shadow-kirana-600/30 font-bold'
+                    ? 'bg-[#006c49] text-white shadow-md shadow-[#006c49]/30'
                     : item.highlight
-                    ? 'bg-kirana-50 text-kirana-800 hover:bg-kirana-100 hover:text-kirana-900 border border-kirana-200 dark:bg-kirana-900/80 dark:text-kirana-200 dark:hover:bg-kirana-800 dark:hover:text-white dark:border-kirana-700/50'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-kirana-200/80 dark:hover:bg-kirana-900/50 dark:hover:text-white'
+                    ? 'bg-[#6cf8bb]/30 text-[#003820] hover:bg-[#6cf8bb]/50'
+                    : 'text-[#404942] hover:bg-[#eaedff] hover:text-[#131b2e]'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      isActive
-                        ? 'text-white'
-                        : item.highlight
-                        ? 'text-kirana-600 dark:text-kirana-400'
-                        : 'text-slate-500 dark:text-kirana-400'
+                  <span
+                    className={`material-symbols-outlined text-[20px] shrink-0 ${
+                      isActive ? 'text-white fill-icon' : item.highlight ? 'text-[#006c49]' : 'text-[#707971]'
                     }`}
-                  />
+                  >
+                    {item.iconName}
+                  </span>
                   <span className="truncate">{item.label}</span>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   {item.badgeSoon && (
-                    <span className="px-1.5 py-0.5 text-[9px] font-black rounded-md bg-gradient-to-r from-amber-500 to-emerald-500 text-white shadow-xs">
+                    <span className="px-1.5 py-0.5 text-[9px] font-black rounded-md bg-[#6e3900] text-[#ff9e47]">
                       {item.badgeSoon}
                     </span>
                   )}
                   {item.badge !== undefined && (
-                    <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500 text-white shadow-sm">
+                    <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-[#ba1a1a] text-white shadow-xs">
                       {item.badge}
                     </span>
                   )}
@@ -158,293 +139,408 @@ export const Navigation: React.FC<Props> = ({
         </nav>
 
         {/* Desktop Sidebar Footer */}
-        <div className="p-4 border-t border-slate-200 dark:border-kirana-900/80 bg-slate-50/80 dark:bg-kirana-900/30 space-y-3 transition-colors">
+        <div className="p-4 border-t border-[#c0c9c0]/30 bg-[#faf8ff] space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] text-slate-500 dark:text-kirana-300">Offline-First Engine</span>
-            <div className="flex items-center gap-1.5" title="Local Offline Database with Encrypted Cloud Sync">
-              <Cloud className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Cloud Sync</span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between pt-1">
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => setIsDarkMode(!isDarkMode)}
-                className="p-1.5 rounded-lg bg-slate-200/80 hover:bg-slate-300 text-slate-700 dark:bg-kirana-900/70 dark:hover:bg-kirana-800 dark:text-kirana-200 transition-colors"
-                title={isDarkMode ? 'Switch to Light Theme (लाइट थीम)' : 'Switch to Dark Theme (डार्क थीम)'}
-              >
-                {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
-              </button>
-
+            <button
+              onClick={() => setShowSupportModal(true)}
+              className="text-[11px] text-[#006c49] font-bold hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[15px]">support_agent</span>
+              <span>Nahata Support</span>
+            </button>
+            <div className="flex items-center gap-1">
               {onTriggerSync && (
                 <button
                   onClick={onTriggerSync}
-                  className={`p-1.5 rounded-lg bg-slate-200/80 hover:bg-slate-300 text-slate-700 dark:bg-kirana-900/70 dark:hover:bg-kirana-800 dark:text-kirana-200 transition-colors ${
-                    isSyncing ? 'animate-spin text-emerald-600 dark:text-emerald-300' : ''
+                  className={`w-8 h-8 rounded-xl bg-white border border-[#c0c9c0]/40 flex items-center justify-center text-[#006c49] hover:bg-[#eaedff] cursor-pointer ${
+                    isSyncing ? 'animate-spin' : ''
                   }`}
                   title="Auto-Scan &amp; Verify Data"
                 >
-                  <RefreshCw className="w-4 h-4" />
+                  <span className="material-symbols-outlined text-[18px]">sync</span>
+                </button>
+              )}
+              {isPinConfigured && onLockApp && (
+                <button
+                  onClick={onLockApp}
+                  className="w-8 h-8 rounded-xl bg-white border border-[#c0c9c0]/40 flex items-center justify-center text-[#707971] hover:text-[#131b2e] hover:bg-[#eaedff] cursor-pointer"
+                  title="Lock Application"
+                >
+                  <span className="material-symbols-outlined text-[18px]">lock</span>
                 </button>
               )}
             </div>
-
-            {isPinConfigured && onLockApp && (
-              <button
-                onClick={onLockApp}
-                className="flex items-center gap-1 text-[11px] text-slate-700 hover:text-slate-900 bg-slate-200/80 hover:bg-slate-300 dark:text-kirana-300 dark:hover:text-white dark:bg-kirana-900/70 dark:hover:bg-kirana-800 px-2.5 py-1 rounded-lg transition-colors font-medium"
-                title="Lock Application"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>Lock POS</span>
-              </button>
-            )}
           </div>
 
           {onLogout && (
             <button
               onClick={onLogout}
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-900/50 transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-[#ba1a1a] hover:bg-[#ffdad6] border border-[#ffdad6] transition-colors cursor-pointer"
               title="Logout and Lock Store Data"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <span className="material-symbols-outlined text-[16px]">logout</span>
               <span>Logout Store (लॉगआउट)</span>
             </button>
           )}
         </div>
       </aside>
 
-      {/* Mobile Top App Bar - Fully reactive to Light/Dark Mode */}
-      <header className={`no-print ${forceMobileLayout ? 'fixed top-0 max-w-md inset-x-0 mx-auto' : 'fixed top-0 inset-x-0 lg:hidden'} h-14 bg-white dark:bg-kirana-950 text-slate-900 dark:text-white flex items-center justify-between px-3.5 z-40 border-b border-slate-200 dark:border-kirana-900 shadow-xs transition-colors duration-200`}>
-        <div className="flex items-center gap-2.5 min-w-0">
+      {/* 2. Top App Bar (Header in Stitch Kirana POS Style) */}
+      <header className={`no-print ${forceMobileLayout ? 'fixed top-0 max-w-md inset-x-0 mx-auto' : 'fixed top-0 inset-x-0 lg:hidden'} h-16 bg-white/95 backdrop-blur-xl text-[#131b2e] flex items-center justify-between px-4 z-40 border-b border-[#c0c9c0]/30 shadow-xs transition-colors duration-200 select-none`}>
+        <div className="flex items-center gap-3 min-w-0">
           {/* Hamburger Drawer Button */}
           <button
-            onClick={() => setIsMobileMenuOpen(true)}
-            className="p-1.5 -ml-1 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 dark:text-kirana-200 dark:hover:text-white dark:hover:bg-kirana-900/60 transition-colors"
-            title="Open Menu"
+            onClick={() => setIsSideMenuOpen(true)}
+            className="w-10 h-10 -ml-1.5 flex items-center justify-center rounded-xl text-[#404942] hover:text-[#131b2e] hover:bg-[#eaedff] active:scale-95 transition-all cursor-pointer"
+            aria-label="Open Side Menu"
           >
-            <Menu className="w-5 h-5" />
+            <span className="material-symbols-outlined text-[24px]">menu</span>
           </button>
 
-          <div className="w-8 h-8 rounded-xl overflow-hidden ring-1 ring-slate-200 dark:ring-white/20 shrink-0 shadow-xs">
-            <AppLogo className="w-full h-full" />
+          {/* Store Logo & Title */}
+          <div
+            className="flex items-center gap-2.5 cursor-pointer"
+            onClick={() => handleSelectTab('dashboard')}
+          >
+            <div className="w-9 h-9 rounded-xl overflow-hidden ring-1 ring-[#c0c9c0]/30 shrink-0 shadow-xs">
+              <AppLogo className="w-full h-full object-cover" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="font-black text-sm text-[#003820] leading-tight tracking-tight truncate max-w-[130px] sm:max-w-[200px]">
+                  {shopName || 'Mohit Kirana'}
+                </span>
+              </div>
+              <span className="text-[11px] font-bold text-[#006c49] leading-tight truncate">
+                {currentItem.label} ({currentItem.hindiLabel})
+              </span>
+            </div>
           </div>
-
-          <span className="font-extrabold text-sm tracking-tight truncate max-w-[130px] sm:max-w-[200px] text-slate-900 dark:text-white">
-            {shopName || 'Mohit Kirana'}
-          </span>
         </div>
 
-        <div className="flex items-center gap-1">
-          {/* Credit score quick shortcut badge for mobile */}
-          <button
-            onClick={() => handleSelectTab('credit-score')}
-            className={`px-2 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 transition-all ${
-              activeTab === 'credit-score'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-emerald-50 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-700/60'
-            }`}
-            title="Customer Credit Score (Kirana CIBIL)"
-          >
-            <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-            <span className="hidden xs:inline">CIBIL</span>
-            <span className="text-[9px] text-amber-600 dark:text-amber-300">SOON</span>
-          </button>
-
+        {/* Header Right Action Buttons */}
+        <div className="flex items-center gap-1 shrink-0">
           {onTriggerSync && (
             <button
               onClick={onTriggerSync}
-              className={`p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-kirana-300 dark:hover:text-white dark:hover:bg-kirana-900/60 transition-colors ${
-                isSyncing ? 'animate-spin text-emerald-600 dark:text-emerald-400' : ''
+              className={`w-9 h-9 flex items-center justify-center rounded-xl text-[#404942] hover:text-[#131b2e] hover:bg-[#eaedff] active:scale-95 transition-all cursor-pointer ${
+                isSyncing ? 'animate-spin text-[#006c49]' : ''
               }`}
-              title="Auto-Scan &amp; Sync Data"
+              title="Sync Database"
             >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-          )}
-
-          {isPinConfigured && onLockApp && (
-            <button
-              onClick={onLockApp}
-              className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-kirana-300 dark:hover:text-white dark:hover:bg-kirana-900/60"
-              title="Lock Application"
-            >
-              <Lock className="w-4 h-4" />
+              <span className="material-symbols-outlined text-[20px]">sync</span>
             </button>
           )}
 
           <button
             onClick={() => setIsDarkMode(!isDarkMode)}
-            className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-kirana-300 dark:hover:text-white dark:hover:bg-kirana-900/60 transition-colors"
-            title={isDarkMode ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+            className="w-9 h-9 flex items-center justify-center rounded-xl text-[#404942] hover:text-[#131b2e] hover:bg-[#eaedff] active:scale-95 transition-all cursor-pointer"
+            title={isDarkMode ? 'Light Mode' : 'Dark Mode'}
           >
-            {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+            <span className="material-symbols-outlined text-[20px]">
+              {isDarkMode ? 'light_mode' : 'dark_mode'}
+            </span>
           </button>
 
           <button
             onClick={() => handleSelectTab('settings')}
-            className={`p-1.5 rounded-lg transition-colors ${
+            className={`w-9 h-9 flex items-center justify-center rounded-xl active:scale-95 transition-all cursor-pointer ${
               activeTab === 'settings'
-                ? 'bg-kirana-700 text-white'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-kirana-300 dark:hover:text-white dark:hover:bg-kirana-900/60'
+                ? 'bg-[#006c49] text-white shadow-sm'
+                : 'text-[#404942] hover:text-[#131b2e] hover:bg-[#eaedff]'
             }`}
             title="Settings"
           >
-            <Settings className="w-4 h-4" />
+            <span className="material-symbols-outlined text-[20px]">settings</span>
+          </button>
+
+          <button
+            onClick={() => handleSelectTab('settings')}
+            className="w-8 h-8 rounded-full bg-[#003820] text-white flex items-center justify-center ml-1 shadow-xs cursor-pointer font-bold"
+            title="Store Account"
+          >
+            <span className="material-symbols-outlined text-[17px]">person</span>
           </button>
         </div>
       </header>
 
-      {/* Mobile Slide-out Drawer */}
-      {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          {/* Backdrop */}
+      {/* 3. Mobile Side Navigation Drawer (Full 9-Page Suite + Support + Lock) */}
+      {isSideMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs select-none lg:hidden"
+          onClick={() => setIsSideMenuOpen(false)}
+        >
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in"
-            onClick={() => setIsMobileMenuOpen(false)}
-          />
-
-          {/* Drawer content */}
-          <div className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-white dark:bg-kirana-950 text-slate-800 dark:text-white shadow-2xl flex flex-col z-50 animate-in slide-in-from-left duration-200 border-r border-slate-200 dark:border-kirana-900">
-            {/* Drawer Header */}
-            <div className="p-4 flex items-center justify-between border-b border-slate-200 dark:border-kirana-900/70 bg-slate-50/90 dark:bg-kirana-900/40">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-xs ring-1 ring-slate-200 dark:ring-white/20 shrink-0">
-                  <AppLogo className="w-full h-full" />
+            className="w-72 max-w-[85vw] bg-white text-[#131b2e] min-h-screen p-5 space-y-4 shadow-2xl flex flex-col justify-between animate-in slide-in-from-left duration-200 border-r border-[#c0c9c0]/30"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-[#c0c9c0]/30">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl overflow-hidden shadow-xs ring-1 ring-[#c0c9c0]/30">
+                    <AppLogo className="w-full h-full object-cover" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-sm text-[#003820]">Mohit Kirana</h3>
+                    <p className="text-[11px] text-[#006c49] font-bold">Store ID: mohit7676</p>
+                  </div>
                 </div>
-                <div className="overflow-hidden">
-                  <h3 className="font-extrabold text-sm tracking-tight truncate text-slate-900 dark:text-white">
-                    {shopName || 'Mohit Kirana'}
-                  </h3>
-                  <p className="text-[10px] text-kirana-700 dark:text-emerald-400 font-semibold">Store Management POS</p>
-                </div>
+                <button
+                  onClick={() => setIsSideMenuOpen(false)}
+                  className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px]">close</span>
+                </button>
               </div>
 
-              <button
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:text-kirana-300 dark:hover:text-white dark:hover:bg-kirana-900 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="space-y-1 text-xs font-bold overflow-y-auto max-h-[60vh]">
+                <span className="text-[10px] uppercase tracking-wider text-[#707971] px-2 block mb-1">
+                  Store Navigation (9 Modules)
+                </span>
+                {navItems.map((item, idx) => {
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => handleSelectTab(item.id)}
+                      className={`w-full p-2.5 rounded-2xl flex items-center justify-between text-left transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[#006c49] text-white shadow-md'
+                          : item.highlight
+                          ? 'bg-[#6cf8bb]/30 text-[#003820]'
+                          : 'text-[#131b2e] hover:bg-[#eaedff]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`material-symbols-outlined text-[20px] ${
+                            isActive ? 'text-white fill-icon' : item.highlight ? 'text-[#006c49]' : 'text-[#006c49]'
+                          }`}
+                        >
+                          {item.iconName}
+                        </span>
+                        <span>
+                          {idx + 1}. {item.label} ({item.hindiLabel})
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        {item.badgeSoon && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-black rounded-md bg-[#6e3900] text-[#ff9e47]">
+                            {item.badgeSoon}
+                          </span>
+                        )}
+                        {item.badge !== undefined && (
+                          <span className="px-1.5 py-0.2 text-[10px] font-black rounded-full bg-[#ba1a1a] text-white">
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Drawer Navigation List */}
-            <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => handleSelectTab(item.id)}
-                    className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-medium text-xs transition-all ${
-                      isActive
-                        ? 'bg-kirana-600 text-white shadow-md font-bold'
-                        : item.highlight
-                        ? 'bg-kirana-50 text-kirana-800 hover:bg-kirana-100 dark:bg-kirana-900/80 dark:text-kirana-200 dark:hover:bg-kirana-800'
-                        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-kirana-200 dark:hover:bg-kirana-900/60 dark:hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Icon
-                        className={`w-4 h-4 ${
-                          isActive
-                            ? 'text-white'
-                            : item.highlight
-                            ? 'text-kirana-600 dark:text-kirana-400'
-                            : 'text-slate-500 dark:text-kirana-400'
-                        }`}
-                      />
-                      <span>{item.label}</span>
-                    </div>
+            <div className="pt-4 border-t border-[#c0c9c0]/30 space-y-2">
+              <button
+                onClick={() => {
+                  setIsSideMenuOpen(false);
+                  setShowSupportModal(true);
+                }}
+                className="w-full p-2.5 rounded-2xl bg-[#ffdcc3] text-[#2f1500] font-bold text-xs flex items-center gap-2 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">support_agent</span>
+                <span>Nahata Software Support</span>
+              </button>
 
-                    <div className="flex items-center gap-1.5">
-                      {item.badgeSoon && (
-                        <span className="px-1.5 py-0.5 text-[9px] font-black rounded-md bg-gradient-to-r from-amber-500 to-emerald-500 text-white">
-                          {item.badgeSoon}
-                        </span>
-                      )}
-                      {item.badge !== undefined && (
-                        <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500 text-white">
-                          {item.badge}
-                        </span>
-                      )}
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 dark:text-kirana-500" />
-                    </div>
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Drawer Footer */}
-            <div className="p-4 border-t border-slate-200 dark:border-kirana-900/80 bg-slate-50/80 dark:bg-kirana-900/30 space-y-3">
-              <div className="flex items-center justify-between text-xs text-slate-600 dark:text-kirana-300">
-                <span>Cloud Sync</span>
-                <span className="text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                  <Cloud className="w-3.5 h-3.5" />
-                  Active
-                </span>
-              </div>
+              {onLockApp && (
+                <button
+                  onClick={() => {
+                    setIsSideMenuOpen(false);
+                    onLockApp();
+                  }}
+                  className="w-full p-2.5 rounded-2xl bg-[#ffdad6] text-[#ba1a1a] font-bold text-xs flex items-center gap-2 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px]">lock</span>
+                  <span>Lock POS Gate (स्क्रीन लॉक करें)</span>
+                </button>
+              )}
 
               {onLogout && (
                 <button
                   onClick={() => {
-                    setIsMobileMenuOpen(false);
+                    setIsSideMenuOpen(false);
                     onLogout();
                   }}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-900/50 transition-colors cursor-pointer"
+                  className="w-full p-2.5 rounded-2xl bg-rose-50 text-rose-700 font-bold text-xs flex items-center gap-2 cursor-pointer border border-rose-200"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <span className="material-symbols-outlined text-[18px]">logout</span>
                   <span>Logout Store (लॉगआउट)</span>
                 </button>
               )}
-
-              <p className="text-[10px] text-slate-400 dark:text-kirana-400 text-center">Mohit Kirana v2.4 • Offline Ready</p>
             </div>
           </div>
         </div>
       )}
 
-      {/* Mobile Bottom Navigation Bar (5 core shortcuts + quick drawer) */}
-      <nav className={`no-print ${forceMobileLayout ? 'fixed bottom-0 max-w-md inset-x-0 mx-auto' : 'fixed bottom-0 inset-x-0 lg:hidden'} h-16 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 z-40 shadow-lg transition-colors duration-200`}>
-        {[
-          { id: 'dashboard' as const, label: 'Home', icon: LayoutDashboard },
-          { id: 'pos' as const, label: 'Bill', icon: ShoppingCart, highlight: true },
-          { id: 'inventory' as const, label: 'Stock', icon: Package, badge: lowStockCount > 0 ? lowStockCount : undefined },
-          { id: 'udhar' as const, label: 'Udhar', icon: BookOpen },
-          { id: 'credit-score' as const, label: 'CIBIL', icon: ShieldCheck, badgeSoon: 'SOON' },
-        ].map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => handleSelectTab(item.id)}
-              className={`flex flex-col items-center justify-center relative transition-colors ${
-                isActive
-                  ? 'text-kirana-700 dark:text-kirana-400 font-extrabold'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
+      {/* 4. Stitch Kirana Floating Bottom Dock (Mobile & Tablet) */}
+      <nav
+        id="bottomNavDock"
+        className={`no-print ${forceMobileLayout ? 'fixed bottom-3 inset-x-3 max-w-md mx-auto' : 'fixed bottom-3 inset-x-3 max-w-md mx-auto lg:hidden'} z-40 select-none pb-safe`}
+      >
+        <div className="flex justify-around items-center h-16 px-1 rounded-2xl bg-white/95 backdrop-blur-xl shadow-xl border border-[#c0c9c0]/30">
+          {/* Tab 1: Home / Dashboard */}
+          <button
+            onClick={() => handleSelectTab('dashboard')}
+            className={`nav-tab-item flex-1 flex flex-col items-center justify-center min-w-[44px] min-h-[44px] py-1 transition-all cursor-pointer ${
+              activeTab === 'dashboard' ? 'text-[#006c49]' : 'text-[#707971] hover:text-[#006c49]'
+            }`}
+          >
+            <div
+              className={`tab-icon-wrap flex items-center justify-center px-3 py-1 rounded-full transition-colors ${
+                activeTab === 'dashboard' ? 'bg-[#6cf8bb]/40 text-[#006c49]' : ''
               }`}
             >
-              <div className="relative">
-                <Icon className={`w-5 h-5 ${item.highlight && !isActive ? 'text-kirana-600' : ''}`} />
-                {item.badge !== undefined && (
-                  <span className="absolute -top-1 -right-2 px-1 py-0.2 bg-amber-500 text-white text-[9px] rounded-full font-bold">
-                    {item.badge}
-                  </span>
-                )}
-                {item.badgeSoon && (
-                  <span className="absolute -top-1.5 -right-3 px-1 py-0.2 bg-gradient-to-r from-amber-500 to-emerald-500 text-white text-[8px] rounded-full font-black">
-                    {item.badgeSoon}
-                  </span>
-                )}
-              </div>
-              <span className="text-[10px] mt-1">{item.label}</span>
-            </button>
-          );
-        })}
+              <span className={`material-symbols-outlined text-[22px] ${activeTab === 'dashboard' ? 'fill-icon' : ''}`}>
+                storefront
+              </span>
+            </div>
+            <span className={`text-[11px] mt-0.5 ${activeTab === 'dashboard' ? 'font-bold' : 'font-medium'}`}>
+              Home
+            </span>
+          </button>
+
+          {/* Tab 2: POS Billing */}
+          <button
+            onClick={() => handleSelectTab('pos')}
+            className={`nav-tab-item flex-1 flex flex-col items-center justify-center min-w-[44px] min-h-[44px] py-1 transition-all cursor-pointer ${
+              activeTab === 'pos' ? 'text-[#006c49]' : 'text-[#707971] hover:text-[#006c49]'
+            }`}
+          >
+            <div
+              className={`tab-icon-wrap relative flex items-center justify-center px-3 py-1 rounded-full transition-colors ${
+                activeTab === 'pos' ? 'bg-[#6cf8bb]/40 text-[#006c49]' : ''
+              }`}
+            >
+              <span className={`material-symbols-outlined text-[22px] ${activeTab === 'pos' ? 'fill-icon' : ''}`}>
+                point_of_sale
+              </span>
+            </div>
+            <span className={`text-[11px] mt-0.5 ${activeTab === 'pos' ? 'font-bold' : 'font-medium'}`}>
+              POS Bill
+            </span>
+          </button>
+
+          {/* Tab 3: Stock Inventory */}
+          <button
+            onClick={() => handleSelectTab('inventory')}
+            className={`nav-tab-item flex-1 flex flex-col items-center justify-center min-w-[44px] min-h-[44px] py-1 transition-all cursor-pointer ${
+              activeTab === 'inventory' ? 'text-[#006c49]' : 'text-[#707971] hover:text-[#006c49]'
+            }`}
+          >
+            <div
+              className={`tab-icon-wrap relative flex items-center justify-center px-3 py-1 rounded-full transition-colors ${
+                activeTab === 'inventory' ? 'bg-[#6cf8bb]/40 text-[#006c49]' : ''
+              }`}
+            >
+              <span className={`material-symbols-outlined text-[22px] ${activeTab === 'inventory' ? 'fill-icon' : ''}`}>
+                inventory_2
+              </span>
+              {lowStockCount > 0 && (
+                <span className="absolute -top-1 -right-1 px-1.5 py-0.2 min-w-[16px] text-center rounded-full bg-[#ba1a1a] text-white text-[10px] font-bold">
+                  {lowStockCount}
+                </span>
+              )}
+            </div>
+            <span className={`text-[11px] mt-0.5 ${activeTab === 'inventory' ? 'font-bold' : 'font-medium'}`}>
+              Stock
+            </span>
+          </button>
+
+          {/* Tab 4: Udhar Khata */}
+          <button
+            onClick={() => handleSelectTab('udhar')}
+            className={`nav-tab-item flex-1 flex flex-col items-center justify-center min-w-[44px] min-h-[44px] py-1 transition-all cursor-pointer ${
+              activeTab === 'udhar' ? 'text-[#006c49]' : 'text-[#707971] hover:text-[#006c49]'
+            }`}
+          >
+            <div
+              className={`tab-icon-wrap flex items-center justify-center px-3 py-1 rounded-full transition-colors ${
+                activeTab === 'udhar' ? 'bg-[#6cf8bb]/40 text-[#006c49]' : ''
+              }`}
+            >
+              <span className={`material-symbols-outlined text-[22px] ${activeTab === 'udhar' ? 'fill-icon' : ''}`}>
+                menu_book
+              </span>
+            </div>
+            <span className={`text-[11px] mt-0.5 ${activeTab === 'udhar' ? 'font-bold' : 'font-medium'}`}>
+              Udhar
+            </span>
+          </button>
+
+          {/* Tab 5: More Menu (Opens Drawer with All 9 Pages) */}
+          <button
+            onClick={() => setIsSideMenuOpen(true)}
+            className="nav-tab-item flex-1 flex flex-col items-center justify-center min-w-[44px] min-h-[44px] py-1 transition-all text-[#707971] hover:text-[#006c49] cursor-pointer"
+          >
+            <div className="tab-icon-wrap relative flex items-center justify-center px-3 py-1 rounded-full">
+              <span className="material-symbols-outlined text-[22px]">apps</span>
+            </div>
+            <span className="text-[11px] font-medium mt-0.5">More (9)</span>
+          </button>
+        </div>
       </nav>
+
+      {/* 5. Support / Contact Modal */}
+      {showSupportModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl text-[#131b2e] border border-[#c0c9c0]/40">
+            <div className="flex items-center justify-between pb-3 border-b border-[#c0c9c0]/30">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[22px] text-[#6e3900]">support_agent</span>
+                <h3 className="font-bold text-base text-[#003820]">Nahata Software</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSupportModal(false)}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-xs leading-relaxed">
+              <div className="p-3.5 rounded-2xl bg-[#ffdcc3]/50 text-[#2f1500] border border-[#ffb77d]/40">
+                <p className="font-bold">Software Development &amp; Licensing Support</p>
+                <p className="text-[11px] text-[#6e3900] mt-0.5">
+                  Owner: <strong>Krushna Jain</strong>
+                </p>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <a
+                  href="mailto:krushnajain79@gmail.com?subject=Mohit%20Kirana%20-%20Software%20Support"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#006c49] hover:bg-[#005236] text-white font-bold transition-all shadow-sm cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px]">mail</span>
+                  <span>Email: krushnajain79@gmail.com</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-slate-100 text-center">
+              <button
+                type="button"
+                onClick={() => setShowSupportModal(false)}
+                className="text-xs text-slate-500 font-bold hover:text-slate-800 cursor-pointer"
+              >
+                Close (बंद करें)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

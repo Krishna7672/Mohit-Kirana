@@ -214,23 +214,23 @@ export function App() {
         />
 
         {/* Main Content Area */}
-        <main className={`flex-1 flex flex-col min-w-0 overflow-x-hidden ${isForcedMobile ? 'pt-14' : 'pt-16 lg:pt-0'}`}>
-          {/* Nahata Software Fees Notice Banner */}
-          <div className="no-print bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 text-white px-3.5 py-2 text-xs font-medium shadow-xs flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40">
+        <main className={`flex-1 flex flex-col min-w-0 overflow-x-hidden ${isForcedMobile ? 'pt-16' : 'pt-16 lg:pt-0'} pb-24 lg:pb-8 bg-[#faf8ff] text-[#131b2e]`}>
+          {/* Nahata Software Fees Notice Banner (Stitch Kirana POS style) */}
+          <div className="no-print bg-[#ffdcc3] text-[#2f1500] px-3.5 py-2 text-xs font-medium shadow-xs flex flex-wrap items-center justify-between gap-2 border-b border-[#ffb77d]/40">
             <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-200 shrink-0" />
-              <span className="leading-snug">
-                <strong>Notice / सूचना:</strong> Please pay the software fees to our company <strong>Nahata Software</strong> (Owner: <strong>Krushna Jain</strong>) by contacting them.
-                <span className="hidden md:inline text-amber-100 ml-1.5 font-normal">
+              <span className="material-symbols-outlined text-[18px] text-[#6e3900] shrink-0">report_problem</span>
+              <span className="leading-snug text-[11px] sm:text-xs">
+                <strong className="text-[#6e3900]">Notice / सूचना:</strong> Please pay the software fees to our company <strong>Nahata Software</strong> (Owner: <strong>Krushna Jain</strong>) by contacting them.
+                <span className="hidden md:inline text-[#6e3900]/80 ml-1.5 font-normal">
                   (कृपया सॉफ्टवेयर फीस के लिए नाहटा सॉफ्टवेयर के मालिक कृष्णा जैन से संपर्क करें।)
                 </span>
               </span>
             </div>
             <a
               href="mailto:krushnajain79@gmail.com?subject=Mohit%20Kirana%20-%20Software%20Fees%20Payment&body=Hello%20Krushna%20Jain%2C%0A%0AI%20am%20contacting%20you%20regarding%20the%20software%20fees%20payment%20for%20Mohit%20Kirana."
-              className="inline-flex items-center gap-1.5 px-3 py-1 bg-white text-amber-950 hover:bg-amber-50 rounded-lg font-bold text-[11px] shadow-xs shrink-0 transition-all cursor-pointer ml-auto"
+              className="inline-flex items-center gap-1.5 px-3 py-1 bg-white text-[#2f1500] hover:bg-amber-50 rounded-full font-bold text-[11px] shadow-xs shrink-0 transition-all cursor-pointer ml-auto border border-[#ffb77d]/40"
             >
-              <Mail className="w-3.5 h-3.5 text-amber-700" />
+              <span className="material-symbols-outlined text-[14px] text-[#6e3900]">call</span>
               <span>Contact Owner</span>
             </a>
           </div>
