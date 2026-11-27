@@ -30,11 +30,13 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Sync Capacitor Android
-        run: npx cap sync android
-
       - name: Make Gradle executable
         run: chmod +x android/gradlew
+
+      - name: Sync Capacitor Android
+        env:
+          CI: true
+        run: npx cap sync android
 
       - name: Build Debug APK
         run: cd android && ./gradlew assembleDebug --no-daemon
