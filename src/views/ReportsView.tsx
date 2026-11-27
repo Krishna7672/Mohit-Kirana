@@ -243,20 +243,20 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
       {/* Header & Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl lg:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <BarChart3 className="w-6 h-6 text-kirana-600" />
-            Shop Financial Reports & Analytics
+          <h2 className="text-xl lg:text-2xl font-black text-[#003820] dark:text-white flex items-center gap-2">
+            <span className="material-symbols-outlined text-[#006c49] text-[26px]">analytics</span>
+            Store Reports &amp; Business Analytics
           </h2>
-          <p className="text-xs text-slate-500">
-            Real sales vs gross profit, product margins, category trends, controlled refunds
+          <p className="text-xs text-[#707971]">
+            Real sales vs gross profit, product margins, category trends &amp; accounts
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Date Filter selector */}
-          <div className="flex items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5 rounded-xl text-xs font-semibold shadow-sm">
+          <div className="flex items-center bg-[#eaedff] p-0.5 rounded-full text-xs font-semibold shadow-inner">
             {[
-              { id: 'today', label: 'Today' },
+              { id: 'today', label: 'Today (आज)' },
               { id: 'week', label: 'This Week' },
               { id: 'month', label: 'This Month' },
               { id: 'all', label: 'All Time' },
@@ -264,10 +264,10 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
               <button
                 key={d.id}
                 onClick={() => setDateFilter(d.id as any)}
-                className={`px-3 py-1.5 rounded-lg transition-all ${
+                className={`px-3 py-1.5 rounded-full transition-all cursor-pointer ${
                   dateFilter === d.id
-                    ? 'bg-kirana-700 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+                    ? 'bg-[#003820] text-white shadow-xs font-bold'
+                    : 'text-[#404942] hover:bg-[#dae2fd]'
                 }`}
               >
                 {d.label}
@@ -277,19 +277,19 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
 
           <button
             onClick={() => exportInvoicesCSV(filteredInvoices)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all"
+            className="flex items-center gap-1.5 px-3 py-2 bg-[#eaedff] hover:bg-[#dae2fd] text-[#003820] rounded-full text-xs font-bold transition-all shadow-2xs cursor-pointer"
             title="Export Invoices to CSV"
           >
-            <Download className="w-4 h-4 text-slate-500" />
-            <span>Export CSV</span>
+            <span className="material-symbols-outlined text-[16px]">file_download</span>
+            <span>Excel / CSV</span>
           </button>
 
           <button
             onClick={() => window.print()}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all"
+            className="flex items-center gap-1.5 px-3 py-2 bg-[#eaedff] hover:bg-[#dae2fd] text-[#003820] rounded-full text-xs font-bold transition-all shadow-2xs cursor-pointer"
             title="Print Report"
           >
-            <Printer className="w-4 h-4 text-slate-500" />
+            <span className="material-symbols-outlined text-[16px]">print</span>
             <span>Print Report</span>
           </button>
         </div>
@@ -297,42 +297,42 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
 
       {/* KPI Cards (Clean Separation of Revenue vs Profit) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Total Sales Revenue</span>
-          <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
+        <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-[#c0c9c0]/40 shadow-xs">
+          <span className="text-[11px] font-bold text-[#707971] uppercase tracking-wider">Gross Sales (कुल बिक्री)</span>
+          <p className="text-xl font-black text-[#003820] dark:text-white mt-1">
             {formatINR(reportStats.totalSalesRevenue)}
           </p>
-          <span className="text-[10px] text-slate-400 block mt-0.5">
+          <span className="text-[10px] text-[#006c49] font-bold block mt-0.5">
             {reportStats.completedCount} completed bills
           </span>
         </div>
 
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Cost of Goods (COGS)</span>
+        <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-[#c0c9c0]/40 shadow-xs">
+          <span className="text-[11px] font-bold text-[#707971] uppercase tracking-wider">Wholesale COGS (लागत)</span>
           <p className="text-xl font-black text-slate-700 dark:text-slate-300 mt-1">
             {formatINR(reportStats.totalCostOfGoods)}
           </p>
           <span className="text-[10px] text-slate-400 block mt-0.5">Wholesale purchase cost</span>
         </div>
 
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-          <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 font-bold">
-            Estimated Gross Profit
+        <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-[#c0c9c0]/40 shadow-xs">
+          <span className="text-[11px] font-bold text-[#006c49] dark:text-emerald-400 uppercase tracking-wider">
+            Net Profit (शुद्ध लाभ)
           </span>
-          <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+          <p className="text-xl font-black text-[#006c49] dark:text-emerald-400 mt-1">
             {formatINR(reportStats.grossProfit)}
           </p>
-          <span className="text-[10px] font-bold text-emerald-700 block mt-0.5">
+          <span className="text-[10px] font-bold text-[#006c49] bg-[#6cf8bb]/30 px-1.5 py-0.5 rounded-full inline-block mt-0.5">
             Margin: {reportStats.profitMargin.toFixed(1)}%
           </span>
         </div>
 
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Average Bill Size</span>
-          <p className="text-xl font-black text-kirana-700 dark:text-kirana-400 mt-1">
+        <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-[#c0c9c0]/40 shadow-xs">
+          <span className="text-[11px] font-bold text-[#707971] uppercase tracking-wider">Avg Bill (औसत बिल)</span>
+          <p className="text-xl font-black text-[#003820] dark:text-emerald-400 mt-1">
             {formatINR(reportStats.avgBillValue)}
           </p>
-          <span className="text-[10px] text-slate-400 block mt-0.5">Per customer transaction</span>
+          <span className="text-[10px] text-slate-400 block mt-0.5">Per customer ticket</span>
         </div>
       </div>
 

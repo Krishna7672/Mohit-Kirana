@@ -159,114 +159,124 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
   };
 
   return (
-    <div className="space-y-6 pb-20 lg:pb-8">
-      {/* Top Banner */}
-      <div className="bg-gradient-to-r from-red-800 via-rose-700 to-red-900 rounded-2xl p-6 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-rose-200 text-xs font-semibold mb-1">
-            <BookOpen className="w-4 h-4" />
-            <span>Customer Credit Ledger (Udhar Khata)</span>
+    <div className="space-y-5 pb-24 lg:pb-8 font-sans">
+      {/* 1. Top Udhar Hero Banner (Stitch Kirana POS Redesign) */}
+      <div className="bg-gradient-to-r from-[#6e3900] via-[#4d2600] to-[#2f1500] rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div>
+            <div className="flex items-center gap-2 text-[#ffdcc3] text-xs font-bold mb-1.5 flex-wrap">
+              <span className="material-symbols-outlined text-[18px]">menu_book</span>
+              <span>Customer Credit Ledger • उधारी खाता बही</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white drop-shadow-xs">
+              Total Udhar: {formatINR(totalUdhar)}
+            </h2>
+            <p className="text-[#ffdcc3]/90 text-xs sm:text-sm mt-1 max-w-xl font-medium">
+              {udharCustomers.length} parties with pending store credit. Manage collections, interest-free ledger &amp; reminders.
+            </p>
           </div>
-          <h2 className="text-2xl lg:text-3xl font-black tracking-tight">
-            Total Market Udhar: {formatINR(totalUdhar)}
-          </h2>
-          <p className="text-rose-100/90 text-xs mt-1">
-            {udharCustomers.length} customers have active credit balances. Track repayments separately from daily sales.
-          </p>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <button
-            onClick={() => {
-              setAdjustingCustomer(activeCustomer || null);
-              setIsAdjustModalOpen(true);
-            }}
-            className="px-3.5 py-2.5 bg-amber-400 hover:bg-amber-300 text-red-950 rounded-xl font-black text-xs shadow-md transition-all flex items-center gap-1.5 active:scale-95"
-            title="Update previous udhaar without needing a date"
-          >
-            <CreditCard className="w-3.5 h-3.5" />
-            <span>Update Previous Udhar (पिछला उधार)</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              onClick={() => {
+                setAdjustingCustomer(activeCustomer || null);
+                setIsAdjustModalOpen(true);
+              }}
+              className="px-4 py-2.5 bg-[#ffdcc3] hover:bg-white text-[#2f1500] rounded-full font-bold text-xs shadow-md transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              title="Set Old Balance / पिछला बही-खाता उधार"
+            >
+              <span className="material-symbols-outlined text-[17px]">history_edu</span>
+              <span>पुराना खाता जोड़ें</span>
+            </button>
 
-          {activeCustomer && (
-            <>
-              <button
-                onClick={() => setIsHistoryModalOpen(true)}
-                className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-extrabold text-xs shadow-md transition-all flex items-center gap-1.5 active:scale-95"
-                title="Send complete purchase history to customer via WhatsApp or SMS"
-              >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>Send Purchase History</span>
-              </button>
-              <button
-                onClick={() => {
-                  setRepayingCustomer(activeCustomer);
-                  setIsRepayModalOpen(true);
-                }}
-                className="px-4 py-2.5 bg-white text-red-800 hover:bg-rose-50 rounded-xl font-extrabold text-xs shadow-md transition-all"
-              >
-                Receive Repayment
-              </button>
-              <button
-                onClick={handlePrintStatement}
-                className="p-2.5 bg-red-900/60 hover:bg-red-900 text-white rounded-xl transition-all"
-                title="Print Customer Statement"
-              >
-                <Printer className="w-4 h-4" />
-              </button>
-            </>
-          )}
+            {activeCustomer && (
+              <>
+                <button
+                  onClick={() => setIsHistoryModalOpen(true)}
+                  className="px-4 py-2.5 bg-[#006c49] hover:bg-[#005236] text-white rounded-full font-bold text-xs shadow-md transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                  title="Send complete purchase history to customer via WhatsApp or SMS"
+                >
+                  <span className="material-symbols-outlined text-[17px]">receipt_long</span>
+                  <span>Purchase History &amp; PDF</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setRepayingCustomer(activeCustomer);
+                    setIsRepayModalOpen(true);
+                  }}
+                  className="px-4 py-2.5 bg-white text-[#ba1a1a] hover:bg-rose-50 rounded-full font-bold text-xs shadow-md transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[17px]">payments</span>
+                  <span>Receive Payment (जमा)</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Main Grid: Left List (Customers with Udhar) & Right Ledger Details */}
+      {/* 2. Main Grid: Left List (Debtors) & Right Ledger Details */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left Column: Customers with Udhar (Cols 5) */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col space-y-3">
+        <div className="lg:col-span-5 bg-white p-4 sm:p-5 rounded-2xl border border-[#c0c9c0]/40 shadow-xs flex flex-col space-y-3">
           <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#707971] text-[18px]">search</span>
             <input
               type="text"
               placeholder="Search khata by party name or phone..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-red-500"
+              className="w-full pl-9 pr-4 py-2.5 bg-[#faf8ff] border border-[#c0c9c0]/50 rounded-full text-xs text-[#131b2e] placeholder:text-[#707971] focus:ring-2 focus:ring-[#006c49] focus:outline-none"
             />
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-2 max-h-[550px] pr-1">
+          <div className="flex items-center justify-between text-xs px-1 text-[#707971] font-bold uppercase tracking-wider">
+            <span>Debtors ({udharCustomers.length})</span>
+            <span className="text-[#006c49]">Sorted by highest due</span>
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-2.5 max-h-[550px] pr-1">
             {udharCustomers.length === 0 ? (
-              <div className="py-16 text-center text-slate-400 text-xs">
+              <div className="py-16 text-center text-[#707971] text-xs">
                 No outstanding udhar! All customers have clear accounts.
               </div>
             ) : (
               udharCustomers.map((c) => {
                 const isSelected = activeCustomer?.id === c.id;
+                const initials = c.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'MK';
                 return (
                   <div
                     key={c.id}
                     onClick={() => setSelectedCustomerId(c.id!)}
-                    className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
+                    className={`p-3.5 rounded-2xl border text-left cursor-pointer transition-all ${
                       isSelected
-                        ? 'bg-rose-50 dark:bg-rose-950/40 border-red-300 dark:border-red-800 shadow-sm'
-                        : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                        ? 'bg-[#ffdad6]/30 border-[#ba1a1a] shadow-xs'
+                        : 'bg-white border-[#c0c9c0]/40 hover:border-[#006c49]'
                     }`}
                   >
                     <div className="flex items-start justify-between">
-                      <div>
-                        <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                          {c.name}
-                        </h4>
-                        <p className="text-[10px] text-slate-500 font-mono">{c.phone}</p>
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-10 h-10 rounded-xl bg-[#6cf8bb]/40 text-[#006c49] font-bold text-xs flex items-center justify-center shrink-0">
+                          {initials}
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-bold text-[#131b2e] leading-snug">
+                            {c.name}
+                          </h4>
+                          <p className="text-[11px] text-[#707971] font-mono mt-0.5">{c.phone}</p>
+                        </div>
                       </div>
-                      <span className="text-sm font-black text-red-600">
-                        {formatINR(c.outstandingUdhar)}
-                      </span>
+                      <div className="text-right">
+                        <span className="text-sm font-black text-[#ba1a1a]">
+                          {formatINR(c.outstandingUdhar)}
+                        </span>
+                        <span className="text-[10px] text-[#707971] block font-medium">Due Balance</span>
+                      </div>
                     </div>
 
-                    <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[10px]">
-                      <span className="text-slate-400">
-                        Last Purchase: {formatDate(c.lastPurchaseDate)}
+                    <div className="mt-2.5 pt-2 border-t border-dashed border-[#c0c9c0]/30 flex items-center justify-between text-[11px]">
+                      <span className="text-[#707971]">
+                        Last: {formatDate(c.lastPurchaseDate)}
                       </span>
                       <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <button
@@ -274,20 +284,20 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
                             const msg = buildUdharReminderMessage(c, settings);
                             window.open(getWhatsAppClickUrl(c.phone, msg), '_blank');
                           }}
-                          className="p-1 text-emerald-700 hover:bg-emerald-50 rounded"
+                          className="px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-full font-bold flex items-center gap-1 hover:bg-emerald-100 transition-colors cursor-pointer text-[10px]"
                           title="Send WhatsApp Reminder"
                         >
-                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span className="material-symbols-outlined text-[13px]">chat</span>
+                          <span>WhatsApp</span>
                         </button>
                         <button
                           onClick={() => {
-                            const msg = buildUdharReminderMessage(c, settings);
-                            window.location.href = getSmsClickUrl(c.phone, msg);
+                            setRepayingCustomer(c);
+                            setIsRepayModalOpen(true);
                           }}
-                          className="p-1 text-blue-700 hover:bg-blue-50 rounded"
-                          title="Send SMS Reminder"
+                          className="px-2.5 py-1 bg-[#006c49] text-white rounded-full font-bold text-[10px] hover:bg-[#005236] transition-colors cursor-pointer"
                         >
-                          <Smartphone className="w-3.5 h-3.5" />
+                          जमा ₹
                         </button>
                       </div>
                     </div>
@@ -299,26 +309,26 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
         </div>
 
         {/* Right Column: Active Customer Ledger Statement (Cols 7) */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between">
+        <div className="lg:col-span-7 bg-white p-5 rounded-2xl border border-[#c0c9c0]/40 shadow-xs flex flex-col justify-between">
           {activeCustomer ? (
             <div className="space-y-4">
               {/* Printable Statement Area */}
               <div id="print-section" className="space-y-4">
-                <div className="flex items-start justify-between border-b pb-3 border-slate-100 dark:border-slate-700">
+                <div className="flex items-start justify-between border-b pb-3 border-[#c0c9c0]/30">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#707971]">
                       Customer Credit Statement
                     </span>
-                    <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                    <h3 className="text-lg font-black text-[#003820]">
                       {activeCustomer.name}
                     </h3>
-                    <p className="text-xs text-slate-500 font-mono">
+                    <p className="text-xs text-[#707971] font-mono mt-0.5">
                       Phone: {activeCustomer.phone} • {activeCustomer.address || 'Local customer'}
                     </p>
                     {activeCustomerScore && (
                       <div className="flex items-center gap-2 mt-2 flex-wrap">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black border ${activeCustomerScore.badgeBg} ${activeCustomerScore.badgeText}`}>
-                          <ShieldCheck className="w-3 h-3" />
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${activeCustomerScore.badgeBg} ${activeCustomerScore.badgeText}`}>
+                          <span className="material-symbols-outlined text-[13px] fill-icon">verified_user</span>
                           <span>Trust Score: {activeCustomerScore.score} (Grade {activeCustomerScore.grade})</span>
                         </span>
                         <button
@@ -330,46 +340,46 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
                               setActiveTab('credit-score');
                             }
                           }}
-                          className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold hover:underline flex items-center gap-0.5"
+                          className="text-[10px] text-[#006c49] font-bold hover:underline flex items-center gap-0.5 cursor-pointer"
                         >
                           <span>View Full CIBIL Profile</span>
-                          <ArrowUpRight className="w-3 h-3" />
+                          <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
                         </button>
                       </div>
                     )}
                   </div>
                   <div className="text-right">
-                    <span className="text-xs text-slate-400 block">Total Due:</span>
-                    <span className="text-2xl font-black text-red-600">
+                    <span className="text-xs text-[#707971] block font-medium">Total Due:</span>
+                    <span className="text-2xl font-black text-[#ba1a1a]">
                       {formatINR(activeCustomer.outstandingUdhar)}
                     </span>
                   </div>
                 </div>
 
                 {/* Ledger entries list */}
-                <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <History className="w-3.5 h-3.5 text-slate-400" />
-                  Transaction Ledger History
+                <h4 className="text-xs font-bold text-[#131b2e] uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px] text-[#707971]">history</span>
+                  <span>Transaction Ledger History</span>
                 </h4>
 
                 <div className="max-h-[380px] overflow-y-auto">
                   {activeCustomerHistory.length === 0 ? (
-                    <p className="text-xs text-slate-400 py-8 text-center italic">
+                    <p className="text-xs text-[#707971] py-8 text-center italic">
                       No separate ledger records recorded yet.
                     </p>
                   ) : (
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 dark:bg-slate-700/50 text-slate-500 font-semibold border-b border-slate-100">
+                      <thead className="bg-[#faf8ff] text-[#707971] font-bold border-b border-[#c0c9c0]/30 text-[10px] uppercase">
                         <tr>
-                          <th className="py-2 px-3">Date</th>
-                          <th className="py-2 px-3">Type</th>
-                          <th className="py-2 px-3">Reference / Notes</th>
-                          <th className="py-2 px-3 text-right">Debit (+)</th>
-                          <th className="py-2 px-3 text-right">Credit (-)</th>
-                          <th className="py-2 px-3 text-right">Balance</th>
+                          <th className="py-2.5 px-3">Date</th>
+                          <th className="py-2.5 px-3">Type</th>
+                          <th className="py-2.5 px-3">Reference / Notes</th>
+                          <th className="py-2.5 px-3 text-right">Debit (+)</th>
+                          <th className="py-2.5 px-3 text-right">Credit (-)</th>
+                          <th className="py-2.5 px-3 text-right">Balance</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                      <tbody className="divide-y divide-[#c0c9c0]/20">
                         {activeCustomerHistory.map((entry) => {
                           const isCreditSale = entry.type === 'credit_sale';
                           const isAdjustment = entry.type === 'adjustment';
@@ -377,21 +387,21 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
 
                           return (
                             <tr key={entry.id}>
-                              <td className="py-2 px-3 text-slate-500 whitespace-nowrap">
+                              <td className="py-2 px-3 text-[#707971] whitespace-nowrap">
                                 {formatDate(entry.date)}
                               </td>
                               <td className="py-2 px-3">
                                 {isAdjustment ? (
-                                  <span className="inline-block px-1.5 py-0.5 rounded font-bold text-[9px] uppercase bg-amber-100 text-amber-900 border border-amber-300">
-                                    Previous Udhar / Adjust
+                                  <span className="inline-block px-2 py-0.5 rounded-full font-bold text-[9px] uppercase bg-[#ffdcc3] text-[#2f1500]">
+                                    Previous Udhar
                                   </span>
                                 ) : isCreditSale ? (
-                                  <span className="inline-block px-1.5 py-0.5 rounded font-bold text-[9px] uppercase bg-red-100 text-red-800">
+                                  <span className="inline-block px-2 py-0.5 rounded-full font-bold text-[9px] uppercase bg-[#ffdad6] text-[#ba1a1a]">
                                     Credit Sale
                                   </span>
                                 ) : (
                                   <div className="flex items-center gap-1">
-                                    <span className="inline-block px-1.5 py-0.5 rounded font-bold text-[9px] uppercase bg-emerald-100 text-emerald-800">
+                                    <span className="inline-block px-2 py-0.5 rounded-full font-bold text-[9px] uppercase bg-[#6cf8bb]/40 text-[#006c49]">
                                       Repayment
                                     </span>
                                     {activeCustomer && (

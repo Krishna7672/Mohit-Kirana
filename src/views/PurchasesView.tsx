@@ -590,7 +590,60 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
                 </button>
               </div>
             ) : (
-              <table className="w-full text-left text-xs">
+              <div>
+                {/* Mobile Cards Stream */}
+                <div className="md:hidden space-y-2.5 p-2 bg-[#faf8ff] dark:bg-slate-900">
+                  {filteredPurchases.map((pur) => {
+                    const isPaid = pur.paymentStatus === 'paid';
+                    const isPartial = pur.paymentStatus === 'partial';
+                    const paid = isPaid ? pur.totalCost : (pur.paidAmount || 0);
+                    const due = Math.max(0, pur.totalCost - paid);
+
+                    return (
+                      <div key={pur.id} className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-[#eaedff] dark:border-slate-700/60 shadow-xs space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-[#6cf8bb]/40 text-[#006c49] flex items-center justify-center shrink-0 font-bold">
+                              <span className="material-symbols-outlined text-[20px]">local_shipping</span>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">#{pur.purchaseInvoiceNo}</span>
+                                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full uppercase ${isPaid ? 'bg-emerald-100 text-emerald-800' : isPartial ? 'bg-orange-100 text-orange-800' : 'bg-rose-100 text-rose-800'}`}>
+                                  {isPaid ? 'Paid' : isPartial ? 'Partial' : 'Credit Due'}
+                                </span>
+                              </div>
+                              <h4 className="font-bold text-xs text-[#003820] dark:text-emerald-400 mt-0.5 truncate">{pur.supplierName}</h4>
+                              <p className="text-[10px] text-slate-400 font-mono">{formatDate(pur.date)} • {pur.items.length} items</p>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="font-mono text-sm font-black text-[#003820] dark:text-emerald-400">{formatINR(pur.totalCost)}</span>
+                            {due > 0 && <span className="block text-[10px] text-rose-600 font-bold">Due: {formatINR(due)}</span>}
+                          </div>
+                        </div>
+                        <div className="pt-2 border-t border-dashed border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-xs">
+                          <span className="text-[10px] text-slate-400 truncate max-w-[200px]">
+                            {pur.items.map((i) => i.productName).join(', ')}
+                          </span>
+                          <button
+                            onClick={() => {
+                              setViewingPurchase(pur);
+                              setIsRecordPaymentOpen(false);
+                            }}
+                            className="px-3 py-1 bg-[#eaedff] hover:bg-[#dae2fd] text-[#003820] font-bold text-[11px] rounded-full active:scale-95 transition"
+                          >
+                            View &amp; Bill Message
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table View */}
+                <div className="hidden md:block">
+                  <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-700">
                   <tr>
                     <th className="py-3 px-4">Invoice #</th>
@@ -681,8 +734,10 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
                     );
                   })}
                 </tbody>
-              </table>
-            )}
+                </table>
+              </div>
+            </div>
+          )}
           </div>
         </div>
       )}

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Html5Qrcode } from 'html5-qrcode';
 import {
   X,
   Camera,
@@ -32,7 +31,8 @@ export const BarcodeScannerModal: React.FC<Props> = ({
   const [manualCode, setManualCode] = useState('');
   const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
 
-  const barcodeScannerRef = useRef<Html5Qrcode | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const barcodeScannerRef = useRef<any>(null);
   const barcodeContainerId = 'mohit-kirana-qr-reader';
 
   // Sound beep on scan
@@ -74,6 +74,7 @@ export const BarcodeScannerModal: React.FC<Props> = ({
         }
       }
 
+      const { Html5Qrcode } = await import('html5-qrcode');
       const scanner = new Html5Qrcode(barcodeContainerId);
       barcodeScannerRef.current = scanner;
 

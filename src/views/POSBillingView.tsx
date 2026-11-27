@@ -668,68 +668,66 @@ export const POSBillingView: React.FC<Props> = ({
   };
 
   return (
-    <div className="space-y-4 pb-28 lg:pb-8">
-      {/* 1. TOP CUSTOMER SELECTION PANEL (Always Visible on Mobile & Desktop) */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-all">
+    <div className="space-y-4 pb-28 lg:pb-8 font-sans">
+      {/* 1. TOP CUSTOMER SELECTION PANEL (Stitch Kirana POS Redesign) */}
+      <div className="bg-white p-4 rounded-2xl border border-[#c0c9c0]/40 shadow-xs transition-all">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {/* Customer Info Display */}
           <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              selectedCustomer
-                ? 'bg-kirana-600 text-white shadow-md shadow-kirana-600/30'
-                : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300'
-            }`}>
-              {selectedCustomer ? <UserCheck className="w-5 h-5" /> : <User className="w-5 h-5" />}
+            <div className="w-10 h-10 rounded-full bg-[#6cf8bb]/40 text-[#006c49] flex items-center justify-center shrink-0 font-bold">
+              <span className="material-symbols-outlined text-[20px]">
+                {selectedCustomer ? 'person_check' : 'person'}
+              </span>
             </div>
 
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                <span className="text-[10px] font-bold text-[#707971] uppercase tracking-wider">
                   Customer / Party:
                 </span>
                 {selectedCustomer ? (
-                  <span className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
+                  <span className="font-extrabold text-sm text-[#003820] truncate">
                     {selectedCustomer.name}
                   </span>
                 ) : (
-                  <span className="font-bold text-sm text-slate-700 dark:text-slate-200">
+                  <span className="font-bold text-sm text-[#131b2e]">
                     Walk-in Customer (General Bill)
                   </span>
                 )}
 
                 {selectedCustomer && selectedCustomer.outstandingUdhar > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-100 text-red-700 dark:bg-red-950/70 dark:text-red-300">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#ffdad6] text-[#ba1a1a]">
                     Udhar: {formatINR(selectedCustomer.outstandingUdhar)}
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-3 text-xs text-slate-500 mt-0.5">
+              <div className="flex items-center gap-3 text-xs text-[#707971] mt-0.5">
                 {selectedCustomer ? (
                   <>
                     <span className="font-mono">{selectedCustomer.phone}</span>
                     {selectedCustomer.address && (
-                      <span className="truncate max-w-[180px] sm:max-w-xs text-slate-400 hidden xs:inline">
+                      <span className="truncate max-w-[180px] sm:max-w-xs text-[#707971] hidden xs:inline">
                         • {selectedCustomer.address}
                       </span>
                     )}
                   </>
                 ) : (
                   <div className="space-y-1.5">
-                    <span className="text-[11px] text-slate-500">Cash / Instant Payment • No Khata Record</span>
+                    <span className="text-[11px] text-[#707971]">नकद बिलिंग • No Khata Record</span>
                     <div className="flex items-center gap-1.5">
                       <input
                         type="text"
                         placeholder="Add Walk-in Customer Name (Optional)"
                         value={walkInName}
                         onChange={(e) => setWalkInName(e.target.value)}
-                        className="px-2.5 py-1 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-kirana-500 w-56 sm:w-64"
+                        className="px-3 py-1 text-xs bg-[#faf8ff] border border-[#c0c9c0]/50 rounded-full text-[#131b2e] placeholder:text-[#707971] focus:outline-none focus:ring-1 focus:ring-[#006c49] w-56 sm:w-64"
                       />
                       {walkInName && (
                         <button
                           type="button"
                           onClick={() => setWalkInName('')}
-                          className="text-[10px] text-slate-400 hover:text-slate-600 px-1"
+                          className="text-[10px] text-slate-400 hover:text-slate-600 px-1 cursor-pointer"
                         >
                           Clear
                         </button>
@@ -742,46 +740,36 @@ export const POSBillingView: React.FC<Props> = ({
           </div>
 
           {/* Customer Action Buttons */}
-          <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+          <div className="flex items-center gap-2 self-end sm:self-center shrink-0 flex-wrap">
             {selectedCustomer ? (
               <>
                 <button
                   type="button"
                   onClick={() => setIsHistoryModalOpen(true)}
-                  className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/70 text-emerald-900 dark:text-emerald-200 text-xs font-bold rounded-xl border border-emerald-300 dark:border-emerald-800 transition-all active:scale-95 shadow-xs"
+                  className="flex items-center gap-1 px-3 py-1.5 bg-[#eaedff] hover:bg-[#dae2fd] text-[#003820] text-xs font-bold rounded-full transition-all active:scale-95 shadow-xs cursor-pointer"
                   title="Send purchase history to customer via WhatsApp or SMS"
                 >
-                  <ShoppingBag className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                  <span className="hidden sm:inline">History</span>
+                  <span className="material-symbols-outlined text-[15px] text-[#006c49]">receipt_long</span>
+                  <span className="hidden sm:inline">Statement</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsUpdatePreviousUdharOpen(true)}
-                  className="flex items-center gap-1 px-3 py-1.5 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/70 dark:hover:bg-amber-900/70 text-amber-900 dark:text-amber-200 text-xs font-bold rounded-xl border border-amber-300 dark:border-amber-800 transition-all active:scale-95 shadow-xs"
+                  className="flex items-center gap-1 px-3 py-1.5 bg-[#ffdcc3] hover:bg-amber-100 text-[#2f1500] text-xs font-bold rounded-full border border-amber-300 transition-all active:scale-95 shadow-xs cursor-pointer"
                   title="Update customer previous udhaar without needing a date"
                 >
-                  <CreditCard className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                  <span className="material-symbols-outlined text-[15px]">history_edu</span>
                   <span>Update Udhar</span>
                 </button>
-                {lastCustomerInvoice && (
-                  <button
-                    onClick={handleRepeatPreviousBill}
-                    className="flex items-center gap-1 px-3 py-1.5 bg-kirana-100 dark:bg-kirana-950 text-kirana-800 dark:text-kirana-300 hover:bg-kirana-200 text-xs font-bold rounded-xl transition-all"
-                    title="Repeat previous order items"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Repeat Last Bill</span>
-                  </button>
-                )}
                 <button
                   onClick={() => setIsCustomerModalOpen(true)}
-                  className="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-all"
+                  className="px-3 py-1.5 bg-[#eaedff] hover:bg-[#dae2fd] text-[#131b2e] text-xs font-bold rounded-full transition-all cursor-pointer"
                 >
                   Change
                 </button>
                 <button
                   onClick={() => setSelectedCustomer(null)}
-                  className="px-2.5 py-1.5 text-xs text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-xl transition-all"
+                  className="px-2.5 py-1.5 text-xs text-[#ba1a1a] hover:bg-[#ffdad6] rounded-full transition-all cursor-pointer font-bold"
                   title="Switch to Walk-in"
                 >
                   Clear
@@ -791,16 +779,16 @@ export const POSBillingView: React.FC<Props> = ({
               <>
                 <button
                   onClick={() => setIsCustomerModalOpen(true)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-kirana-700 hover:bg-kirana-800 text-white rounded-xl text-xs font-bold shadow-sm transition-all active:scale-95"
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-[#006c49] hover:bg-[#005236] text-white rounded-full text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>Select Customer</span>
+                  <span className="material-symbols-outlined text-[16px]">contacts</span>
+                  <span>Select Party</span>
                 </button>
                 <button
                   onClick={() => setIsNewCustomerModalOpen(true)}
-                  className="flex items-center gap-1 px-3 py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-all"
+                  className="flex items-center gap-1 px-3 py-2 bg-white border border-[#c0c9c0]/50 hover:bg-[#eaedff] text-[#131b2e] text-xs font-bold rounded-full transition-all cursor-pointer"
                 >
-                  <UserPlus className="w-3.5 h-3.5" />
+                  <span className="material-symbols-outlined text-[16px]">person_add</span>
                   <span>+ New Party</span>
                 </button>
               </>
@@ -810,23 +798,25 @@ export const POSBillingView: React.FC<Props> = ({
 
         {/* Quick Customer Selection Chips (Top 4 Customers for 1-tap select) */}
         {!selectedCustomer && customers.length > 0 && (
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/60 flex items-center gap-1.5 overflow-x-auto pb-1 text-xs scrollbar-none">
-            <span className="text-[11px] text-slate-400 font-medium shrink-0 mr-1">Quick Select:</span>
+          <div className="mt-3 pt-3 border-t border-[#c0c9c0]/20 flex items-center gap-1.5 overflow-x-auto pb-1 text-xs scrollbar-none">
+            <span className="text-[11px] text-[#707971] font-bold shrink-0 mr-1 uppercase">Quick:</span>
             {customers.slice(0, 5).map((cust) => (
               <button
                 key={cust.id}
                 onClick={() => setSelectedCustomer(cust)}
-                className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-900/60 hover:bg-kirana-50 hover:text-kirana-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 whitespace-nowrap text-xs font-medium transition-all flex items-center gap-1"
+                className="px-3 py-1 rounded-full bg-[#faf8ff] hover:bg-[#6cf8bb]/30 border border-[#c0c9c0]/40 text-[#131b2e] whitespace-nowrap text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
               >
                 <span>{cust.name}</span>
                 {cust.outstandingUdhar > 0 && (
-                  <span className="text-[10px] text-red-600 font-bold">({formatINR(cust.outstandingUdhar)})</span>
+                  <span className="text-[10px] text-[#ba1a1a] bg-[#ffdad6] px-1.5 py-0.2 rounded-full font-bold">
+                    {formatINR(cust.outstandingUdhar)}
+                  </span>
                 )}
               </button>
             ))}
             <button
               onClick={() => setIsCustomerModalOpen(true)}
-              className="text-[11px] text-kirana-700 dark:text-kirana-400 font-bold px-2 py-1 hover:underline whitespace-nowrap"
+              className="text-[11px] text-[#006c49] font-bold px-2 py-1 hover:underline whitespace-nowrap cursor-pointer"
             >
               View All ({customers.length}) →
             </button>
@@ -837,39 +827,41 @@ export const POSBillingView: React.FC<Props> = ({
       {/* Notifications */}
       {notification && (
         <div
-          className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
+          className={`p-3 rounded-2xl text-xs font-bold flex items-center gap-2 ${
             notification.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-red-50 text-red-800 border border-red-200'
+              ? 'bg-[#6cf8bb]/40 text-[#00714d] border border-[#006c49]/30'
+              : 'bg-[#ffdad6] text-[#93000a] border border-[#ba1a1a]/30'
           }`}
         >
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span className="material-symbols-outlined text-[18px]">
+            {notification.type === 'success' ? 'check_circle' : 'error'}
+          </span>
           <span>{notification.message}</span>
         </div>
       )}
 
       {/* 2. MOBILE VIEW SWITCHER TABS (Only visible on screens < lg) */}
-      <div className="lg:hidden flex items-center bg-slate-200 dark:bg-slate-800 p-1 rounded-2xl shadow-inner">
+      <div className="lg:hidden flex items-center bg-[#eaedff] p-1 rounded-full shadow-inner">
         <button
           onClick={() => setMobileTab('catalog')}
-          className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2 text-xs font-bold rounded-full transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             mobileTab === 'catalog'
-              ? 'bg-white dark:bg-slate-700 text-kirana-800 dark:text-white shadow-sm font-extrabold'
-              : 'text-slate-600 dark:text-slate-400'
+              ? 'bg-[#003820] text-white shadow-xs font-extrabold'
+              : 'text-[#404942]'
           }`}
         >
-          <Package className="w-4 h-4" />
+          <span className="material-symbols-outlined text-[17px]">inventory_2</span>
           <span>Add Products ({filteredProducts.length})</span>
         </button>
         <button
           onClick={() => setMobileTab('cart')}
-          className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2 text-xs font-bold rounded-full transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             mobileTab === 'cart'
-              ? 'bg-kirana-700 text-white shadow-sm font-extrabold'
-              : 'text-slate-600 dark:text-slate-400'
+              ? 'bg-[#006c49] text-white shadow-xs font-extrabold'
+              : 'text-[#404942]'
           }`}
         >
-          <ShoppingCart className="w-4 h-4" />
+          <span className="material-symbols-outlined text-[17px]">point_of_sale</span>
           <span>Current Bill ({cart.length}) • {formatINR(grandTotal)}</span>
         </button>
       </div>
@@ -1149,18 +1141,28 @@ export const POSBillingView: React.FC<Props> = ({
           <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col flex-1 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/30">
               <h3 className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-2">
-                <ShoppingCart className="w-4 h-4 text-kirana-600" />
+                <span className="material-symbols-outlined text-[#006c49] text-[18px]">receipt_long</span>
                 Items in Bill ({cart.length})
               </h3>
-              {cart.length > 0 && (
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setCart([])}
-                  className="text-[11px] text-red-600 hover:underline flex items-center gap-1"
+                  type="button"
+                  onClick={() => setMobileTab('catalog')}
+                  className="lg:hidden px-2.5 py-1 rounded-full bg-[#eaedff] text-[#003820] text-[11px] font-bold flex items-center gap-1 active:scale-95"
                 >
-                  <Trash2 className="w-3 h-3" />
-                  Clear Cart
+                  <span className="material-symbols-outlined text-[13px]">add</span>
+                  <span>+ Add More</span>
                 </button>
-              )}
+                {cart.length > 0 && (
+                  <button
+                    onClick={() => setCart([])}
+                    className="text-[11px] text-[#ba1a1a] hover:underline flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    Clear Cart
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-3 space-y-2 max-h-[300px]">
@@ -1963,6 +1965,30 @@ export const POSBillingView: React.FC<Props> = ({
               >
                 Cancel / Return to POS
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 12. MOBILE FLOATING CART DOCK */}
+      {cart.length > 0 && mobileTab === 'catalog' && (
+        <div className="fixed bottom-20 left-3 right-3 z-40 lg:hidden">
+          <div
+            onClick={() => setMobileTab('cart')}
+            className="p-3 bg-gradient-to-r from-[#003820] to-[#006c49] text-white rounded-2xl shadow-xl flex items-center justify-between cursor-pointer active:scale-98 transition-transform border border-emerald-400/30 backdrop-blur-md"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center font-bold text-xs">
+                {cart.length}
+              </div>
+              <div>
+                <span className="text-[11px] font-medium block leading-tight opacity-90">{cart.length} Items in Bill</span>
+                <span className="text-sm font-extrabold text-[#6cf8bb]">{formatINR(grandTotal)}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white text-[#003820] font-black text-xs shadow-xs">
+              <span>View Bill &amp; Pay</span>
+              <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
             </div>
           </div>
         </div>

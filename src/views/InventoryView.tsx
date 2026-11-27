@@ -651,9 +651,13 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
     );
     const estimatedMargin = totalRetailValue - totalCostValue;
     const hasCostTracking = totalCostValue > 0;
+    const lowStockCount = active.filter(
+      (p) => p.stockQuantity > 0 && p.stockQuantity <= (p.minStockThreshold || 5)
+    ).length;
 
     return {
       activeCount: active.length,
+      lowStockCount,
       totalUnits,
       totalCostValue,
       totalRetailValue,
@@ -709,16 +713,16 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
   }, [products, searchQuery, categoryFilter, stockStatusFilter]);
 
   return (
-    <div className="space-y-6 pb-28 lg:pb-8">
-      {/* Header and Action Buttons */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-5 pb-24 lg:pb-8 font-sans">
+      {/* 1. Header and Action Buttons (Stitch Kirana POS Redesign) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl lg:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <Package className="w-6 h-6 text-kirana-600" />
-            Inventory & Stock Management
+          <h2 className="text-xl lg:text-2xl font-black text-[#003820] flex items-center gap-2">
+            <span className="material-symbols-outlined text-[24px] text-[#006c49]">inventory_2</span>
+            <span>Store Inventory (सामान सूची)</span>
           </h2>
-          <p className="text-xs text-slate-500">
-            Easily select from 60+ Indian grocery catalog items, scan barcodes, and track stock
+          <p className="text-xs text-[#707971] font-medium">
+            {valuation.activeCount} SKUs • Local Godown &amp; Rapid Billing Catalog
           </p>
         </div>
 
@@ -726,37 +730,37 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
           {/* MASTER CATALOG QUICK ADD BUTTON */}
           <button
             onClick={() => setIsCatalogModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold shadow-sm transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-[#003820] hover:bg-[#0f5132] text-[#6cf8bb] rounded-full text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
           >
-            <BookOpen className="w-4 h-4 text-emerald-400" />
+            <span className="material-symbols-outlined text-[16px]">menu_book</span>
             <span>Master Catalog (60+)</span>
           </button>
 
           {/* Add Product Button */}
           <button
             onClick={openNewModal}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-black dark:bg-slate-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-4 py-2 bg-[#006c49] hover:bg-[#005236] text-white rounded-full text-xs font-bold shadow-md shadow-[#006c49]/25 transition-all active:scale-95 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>+ Add Product</span>
+            <span className="material-symbols-outlined text-[18px]">add</span>
+            <span>+ Product</span>
           </button>
 
           {/* Audit Log Button */}
           <button
             onClick={() => setIsHistoryOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all"
+            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-[#c0c9c0]/40 hover:bg-[#eaedff] text-[#131b2e] rounded-full text-xs font-bold transition-all shadow-xs cursor-pointer"
           >
-            <History className="w-4 h-4 text-slate-500" />
+            <span className="material-symbols-outlined text-[16px]">history</span>
             <span className="hidden sm:inline">Audit Log</span>
           </button>
 
           {/* Export CSV Button */}
           <button
             onClick={() => exportProductsCSV(products)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all"
+            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-[#c0c9c0]/40 hover:bg-[#eaedff] text-[#131b2e] rounded-full text-xs font-bold transition-all shadow-xs cursor-pointer"
             title="Export products to CSV"
           >
-            <Download className="w-4 h-4 text-slate-500" />
+            <span className="material-symbols-outlined text-[16px]">download</span>
             <span className="hidden sm:inline">Export</span>
           </button>
 
@@ -770,74 +774,57 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
           />
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all"
+            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-[#c0c9c0]/40 hover:bg-[#eaedff] text-[#131b2e] rounded-full text-xs font-bold transition-all shadow-xs cursor-pointer"
             title="Import products from CSV"
           >
-            <Upload className="w-4 h-4 text-slate-500" />
+            <span className="material-symbols-outlined text-[16px]">upload</span>
             <span className="hidden sm:inline">Import</span>
           </button>
         </div>
       </div>
 
-      {/* Inventory Valuation Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm border-l-4 border-l-kirana-600">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Total Stock Value (Retail)</span>
-          <p className="text-xl font-black text-kirana-800 dark:text-kirana-400 mt-1">
+      {/* 2. Inventory Valuation 3-Card Summary Grid */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="p-3 rounded-2xl bg-white border border-[#c0c9c0]/40 shadow-xs text-center">
+          <span className="text-[10px] text-[#707971] font-bold block uppercase tracking-wider">Total SKUs</span>
+          <span className="text-xl font-black text-[#003820] mt-0.5 block">{valuation.activeCount}</span>
+        </div>
+        <div
+          className="p-3 rounded-2xl bg-[#ffdad6]/40 text-[#93000a] border border-[#ba1a1a]/30 shadow-xs text-center cursor-pointer active:scale-98 transition-transform"
+          onClick={() => setStockStatusFilter(stockStatusFilter === 'low' ? 'all' : 'low')}
+        >
+          <span className="text-[10px] font-bold block uppercase tracking-wider text-[#ba1a1a]">Low Stock</span>
+          <span className="text-xl font-black text-[#ba1a1a] mt-0.5 block">
+            {valuation.lowStockCount} Items
+          </span>
+        </div>
+        <div className="p-3 rounded-2xl bg-white border border-[#c0c9c0]/40 shadow-xs text-center">
+          <span className="text-[10px] text-[#707971] font-bold block uppercase tracking-wider">Godown Value</span>
+          <span className="text-xl font-black text-[#006c49] mt-0.5 block">
             {formatINR(valuation.totalRetailValue)}
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Total Items in Store</span>
-          <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
-            {valuation.activeCount} <span className="text-xs font-normal text-slate-400">SKUs ({valuation.totalUnits} units)</span>
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Total Stock Cost</span>
-          <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
-            {valuation.hasCostTracking ? formatINR(valuation.totalCostValue) : <span className="text-slate-400 text-sm font-bold">Not set (₹0)</span>}
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Estimated Gross Margin</span>
-          <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-            {valuation.hasCostTracking ? (
-              <>
-                {formatINR(valuation.estimatedMargin)}{' '}
-                <span className="text-xs font-bold text-emerald-700">
-                  ({valuation.marginPercent.toFixed(1)}%)
-                </span>
-              </>
-            ) : (
-              <span className="text-xs font-semibold text-slate-400">— (Enter cost price)</span>
-            )}
-          </p>
+          </span>
         </div>
       </div>
 
-      {/* Filters & Search Toolbar */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-3">
-        <div className="flex flex-col md:flex-row gap-3">
+      {/* 3. Filters & Search Toolbar */}
+      <div className="bg-white p-4 rounded-2xl border border-[#c0c9c0]/40 shadow-xs space-y-3">
+        <div className="flex gap-2">
           {/* Search Input */}
           <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#707971] text-[18px]">search</span>
             <input
               type="text"
               placeholder="Search store items by name, barcode, SKU or brand..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-kirana-500 text-slate-900 dark:text-white"
+              className="w-full pl-9 pr-8 py-2.5 bg-[#faf8ff] border border-[#c0c9c0]/50 rounded-full text-xs text-[#131b2e] placeholder:text-[#707971] focus:ring-2 focus:ring-[#006c49] focus:outline-none"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <span className="material-symbols-outlined text-[16px]">close</span>
               </button>
             )}
           </div>
@@ -848,12 +835,28 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
               setScannerTarget('inventorySearch');
               setIsScannerOpen(true);
             }}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold shrink-0 border border-slate-200 dark:border-slate-600 shadow-sm active:scale-95 transition-all"
-            title="Scan product barcode with camera"
+            className="flex items-center gap-1.5 px-3.5 py-2.5 bg-[#006c49] hover:bg-[#005236] text-white rounded-full text-xs font-bold shadow-xs active:scale-95 transition-all cursor-pointer shrink-0"
           >
-            <Barcode className="w-4 h-4 text-kirana-600 dark:text-kirana-400" />
-            <span>Scan Barcode</span>
+            <span className="material-symbols-outlined text-[18px]">qr_code_scanner</span>
+            <span>Scan</span>
           </button>
+        </div>
+
+        {/* Category Pills */}
+        <div className="flex gap-1.5 overflow-x-auto pb-1 text-xs font-bold pt-1 border-t border-[#c0c9c0]/20 scrollbar-none">
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setCategoryFilter(cat)}
+              className={`px-3 py-1.5 rounded-full transition-all whitespace-nowrap cursor-pointer ${
+                categoryFilter === cat
+                  ? 'bg-[#003820] text-white shadow-xs'
+                  : 'bg-[#eaedff] text-[#404942] hover:bg-[#dae2fd]'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
         </div>
 
         {/* Filter Pills */}
@@ -903,9 +906,95 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div>
+            {/* Mobile-first Stitch Product Cards Stream */}
+            <div className="md:hidden space-y-2.5 p-2 bg-[#faf8ff] dark:bg-slate-900">
+              {filteredProducts.map((p) => {
+                const isOut = p.stockQuantity <= 0;
+                const isLow = p.stockQuantity > 0 && p.stockQuantity <= p.minStockThreshold;
+                const margin = p.purchasePrice > 0 ? Math.round(((p.sellingPrice - p.purchasePrice) / p.purchasePrice) * 100) : 0;
+
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-3.5 rounded-2xl bg-white dark:bg-slate-800 border shadow-xs space-y-2.5 transition-all ${
+                      isOut
+                        ? 'border-rose-300 dark:border-rose-900/50'
+                        : isLow
+                        ? 'border-amber-300 dark:border-amber-900/50'
+                        : 'border-[#eaedff] dark:border-slate-700/60'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="w-11 h-11 rounded-xl bg-[#ebf4ef] text-[#006c49] flex items-center justify-center shrink-0 font-bold shadow-2xs">
+                          <span className="material-symbols-outlined text-[22px]">inventory_2</span>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h3 className="font-bold text-xs text-slate-900 dark:text-white truncate">{p.name}</h3>
+                            {isOut ? (
+                              <span className="bg-rose-500 text-white font-bold text-[9px] px-1.5 py-0.2 rounded-full">Out</span>
+                            ) : isLow ? (
+                              <span className="bg-amber-500 text-white font-bold text-[9px] px-1.5 py-0.2 rounded-full">Low: {p.stockQuantity}</span>
+                            ) : null}
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-mono mt-0.5 truncate">
+                            {p.brand ? `${p.brand} • ` : ''}Barcode: {p.barcode || 'N/A'}
+                          </p>
+                          <div className="flex items-baseline gap-2 mt-1 text-xs">
+                            <span className="text-slate-500">Cost: <strong>{formatINR(p.purchasePrice)}</strong></span>
+                            <span className="text-[#003820] dark:text-emerald-400 font-bold">Sell: {formatINR(p.sellingPrice)}</span>
+                            {margin > 0 && (
+                              <span className="text-[#006c49] dark:text-emerald-300 font-bold text-[10px] bg-[#6cf8bb]/30 px-1 rounded">+{margin}%</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <span className={`font-mono text-xs font-black shrink-0 ${isOut ? 'text-rose-600' : isLow ? 'text-amber-600' : 'text-[#003820] dark:text-emerald-400'}`}>
+                        {p.stockQuantity} {p.unit}
+                      </span>
+                    </div>
+
+                    <div className="pt-2 border-t border-dashed border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openStockAdjustModal(p)}
+                          className="px-2.5 py-1 bg-[#eaedff] hover:bg-[#dae2fd] dark:bg-slate-700 text-[#003820] dark:text-slate-200 font-semibold text-[11px] rounded-full flex items-center gap-1 active:scale-95 transition"
+                        >
+                          <span className="material-symbols-outlined text-[13px]">tune</span>
+                          Stock Adjust
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(p)}
+                          className="px-2.5 py-1 bg-[#eaedff] hover:bg-[#dae2fd] dark:bg-slate-700 text-[#003820] dark:text-slate-200 font-semibold text-[11px] rounded-full flex items-center gap-1 active:scale-95 transition"
+                        >
+                          <span className="material-symbols-outlined text-[13px]">edit</span>
+                          Edit Price
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const event = new CustomEvent('nav-tab-change', { detail: 'pos' });
+                          window.dispatchEvent(event);
+                        }}
+                        className="px-3 py-1 bg-[#006c49] hover:bg-[#005136] text-white font-bold text-[11px] rounded-full shadow-2xs active:scale-95 transition"
+                      >
+                        + Bill Now
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-700 text-slate-500 font-bold uppercase tracking-wider">
+              <thead className="bg-[#eaedff]/50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-700 text-slate-500 font-bold uppercase tracking-wider">
                 <tr>
                   <th className="py-3 px-4">Item Details</th>
                   <th className="py-3 px-3">Category</th>
@@ -1004,6 +1093,7 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
                 })}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </div>

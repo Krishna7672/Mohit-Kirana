@@ -337,70 +337,94 @@ export const CustomerManagementView: React.FC<Props> = ({
     window.location.href = url;
   };
 
+  // Total active udhar
+  const totalUdhar = useMemo(() => {
+    return customers.reduce((sum, c) => sum + (c.outstandingUdhar || 0), 0);
+  }, [customers]);
+
   return (
-    <div className="space-y-6 pb-20 lg:pb-8">
-      {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-5 pb-24 lg:pb-8 font-sans">
+      {/* 1. Top Title & Quick Add Party (Stitch Kirana POS Redesign) */}
+      <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl lg:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <Users className="w-6 h-6 text-kirana-600" />
-            Customer Management & Purchase History
+          <h2 className="text-xl lg:text-2xl font-black text-[#003820] flex items-center gap-2">
+            <span className="material-symbols-outlined text-[24px] text-[#006c49]">contacts</span>
+            <span>Customer Directory (ग्राहक खाता)</span>
           </h2>
-          <p className="text-xs text-slate-500">
-            Customer directory, repeat purchaser tracking, lifetime spending and credit ledgers
+          <p className="text-xs text-[#707971] font-medium">
+            {customers.length} Registered Store Accounts • Credit Ledgers &amp; Purchase History
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => exportCustomersCSV(customers)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all"
+            className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#c0c9c0]/40 hover:bg-[#eaedff] text-[#131b2e] rounded-full text-xs font-bold transition-all shadow-xs cursor-pointer"
           >
-            <Download className="w-4 h-4 text-slate-500" />
+            <span className="material-symbols-outlined text-[16px]">download</span>
             <span>Export CSV</span>
           </button>
 
           <button
             onClick={openNewModal}
-            className="flex items-center gap-1.5 px-4 py-2 bg-kirana-700 hover:bg-kirana-800 text-white rounded-xl text-xs font-bold shadow-md shadow-kirana-700/20 transition-all"
+            className="flex items-center gap-1.5 px-4 py-2.5 bg-[#006c49] hover:bg-[#005236] text-white rounded-full text-xs font-bold shadow-md shadow-[#006c49]/25 transition-all active:scale-95 cursor-pointer"
           >
-            <UserPlus className="w-4 h-4" />
-            <span>Add Customer</span>
+            <span className="material-symbols-outlined text-[18px]">person_add</span>
+            <span>+ Party जोड़ें</span>
           </button>
         </div>
       </div>
 
-      {/* Search and Segment Filter Tabs */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-3">
+      {/* 2. Customer Summary Metrics 3-Card Grid */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="p-3 rounded-2xl bg-white border border-[#c0c9c0]/40 shadow-xs text-center">
+          <span className="text-[10px] text-[#707971] font-bold block uppercase tracking-wider">Total Parties</span>
+          <span className="text-xl font-black text-[#003820] mt-0.5 block">{customers.length}</span>
+        </div>
+        <div
+          className="p-3 rounded-2xl bg-[#ffdad6]/40 text-[#93000a] border border-[#ba1a1a]/30 shadow-xs text-center cursor-pointer active:scale-98 transition-transform"
+          onClick={() => setActiveTab && setActiveTab('udhar')}
+        >
+          <span className="text-[10px] font-bold block uppercase tracking-wider text-[#ba1a1a]">Active Udhar</span>
+          <span className="text-xl font-black text-[#ba1a1a] mt-0.5 block">{formatINR(totalUdhar)}</span>
+        </div>
+        <div className="p-3 rounded-2xl bg-white border border-[#c0c9c0]/40 shadow-xs text-center">
+          <span className="text-[10px] text-[#707971] font-bold block uppercase tracking-wider">Repeat Buyers</span>
+          <span className="text-xl font-black text-[#006c49] mt-0.5 block">
+            {customers.filter((c) => c.purchaseCount >= 2).length}
+          </span>
+        </div>
+      </div>
+
+      {/* 3. Search and Segment Filter Tabs */}
+      <div className="bg-white p-4 rounded-2xl border border-[#c0c9c0]/40 shadow-xs space-y-3">
         <div className="relative">
-          <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#707971] text-[18px]">search</span>
           <input
             type="text"
             placeholder="Search customer by name or 10-digit mobile number..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-kirana-500 text-slate-800 dark:text-white"
+            className="w-full pl-9 pr-4 py-2.5 bg-[#faf8ff] border border-[#c0c9c0]/50 rounded-full text-xs text-[#131b2e] placeholder:text-[#707971] focus:ring-2 focus:ring-[#006c49] focus:outline-none"
           />
         </div>
 
         {/* Segment Tabs */}
-        <div className="flex flex-wrap gap-1.5 text-xs font-semibold pt-1 border-t border-slate-100 dark:border-slate-700">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 text-xs font-bold pt-1 border-t border-[#c0c9c0]/20 scrollbar-none">
           {[
             { id: 'all', label: `All (${customers.length})` },
-            { id: 'repeat', label: 'Repeat Buyers (≥2 Bills)' },
-            { id: 'loyal', label: 'Loyal VIPs (≥5 Bills)' },
-            { id: 'udhar', label: 'With Udhar Balance' },
-            { id: 'inactive30', label: 'Inactive >30 Days' },
-            { id: 'inactive60', label: 'Inactive >60 Days' },
-            { id: 'inactive90', label: 'Inactive >90 Days' },
+            { id: 'repeat', label: 'Repeat Buyers' },
+            { id: 'loyal', label: 'VIPs (≥5)' },
+            { id: 'udhar', label: 'With Udhar' },
+            { id: 'inactive30', label: 'Inactive >30d' },
           ].map((tab) => (
             <button
               key={tab.id}
               onClick={() => setSegmentFilter(tab.id as any)}
-              className={`px-3 py-1.5 rounded-lg transition-all ${
+              className={`px-3 py-1.5 rounded-full transition-all whitespace-nowrap cursor-pointer ${
                 segmentFilter === tab.id
-                  ? 'bg-kirana-700 text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                  ? 'bg-[#003820] text-white shadow-xs'
+                  : 'bg-[#eaedff] text-[#404942] hover:bg-[#dae2fd]'
               }`}
             >
               {tab.label}
@@ -409,146 +433,120 @@ export const CustomerManagementView: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Customer Directory Table */}
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          {filteredCustomers.length === 0 ? (
-            <div className="py-16 text-center text-slate-400 text-xs">
-              No customers found. Click &ldquo;Add Customer&rdquo; or start billing at POS.
-            </div>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-700">
-                <tr>
-                  <th className="py-3 px-4">Customer Name</th>
-                  <th className="py-3 px-4">Mobile & Address</th>
-                  <th className="py-3 px-4 text-center">Status Segment</th>
-                  <th className="py-3 px-4 text-center">Visits</th>
-                  <th className="py-3 px-4 text-right">Lifetime Spend</th>
-                  <th className="py-3 px-4 text-right">Outstanding Udhar</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                {filteredCustomers.map((cust) => {
-                  const segment = getCustomerSegment(cust);
-                  return (
-                    <tr
-                      key={cust.id}
-                      className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors"
-                    >
-                      <td className="py-3 px-4">
+      {/* 4. Customer Directory Cards Stream (Mobile First) & Desktop Table */}
+      <div className="space-y-3">
+        {filteredCustomers.length === 0 ? (
+          <div className="p-12 text-center text-[#707971] text-xs bg-white rounded-2xl border border-[#c0c9c0]/30">
+            No customers found. Click &ldquo;+ Party जोड़ें&rdquo; or start billing at POS.
+          </div>
+        ) : (
+          filteredCustomers.map((cust) => {
+            const initials = cust.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'MK';
+            const segment = getCustomerSegment(cust);
+            const hasUdhar = cust.outstandingUdhar > 0;
+            return (
+              <div
+                key={cust.id}
+                className="bg-white p-4 rounded-2xl border border-[#c0c9c0]/40 shadow-xs space-y-3 hover:border-[#006c49] transition-all"
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#6cf8bb]/40 text-[#006c49] font-extrabold text-sm flex items-center justify-center shrink-0">
+                      {initials}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
                         <button
                           onClick={() => setSelectedProfileCustomer(cust)}
-                          className="font-bold text-slate-900 dark:text-white hover:text-kirana-700 text-left"
+                          className="font-bold text-sm text-[#003820] hover:text-[#006c49] text-left cursor-pointer"
                         >
                           {cust.name}
                         </button>
-                        <span className="text-[10px] text-slate-400 block">
-                          Joined: {formatDate(cust.registrationDate)}
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-4">
-                        <div className="font-mono text-slate-700 dark:text-slate-300">
-                          {cust.phone}
-                        </div>
-                        {cust.address && (
-                          <div className="text-[10px] text-slate-400 truncate max-w-[180px]">
-                            {cust.address}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="py-3 px-4 text-center">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold ${segment.color}`}
-                        >
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${segment.color}`}>
                           {segment.label}
                         </span>
-                      </td>
+                      </div>
+                      <p className="text-[11px] text-[#707971] font-mono mt-0.5">
+                        📞 {cust.phone} {cust.address ? `• ${cust.address}` : ''}
+                      </p>
+                      <div className="flex items-center gap-2 mt-1 text-[11px] text-[#707971]">
+                        <span>{cust.purchaseCount || 0} Bills</span>
+                        <span>•</span>
+                        <span>Spend: <strong>{formatINR(cust.totalSpending || 0)}</strong></span>
+                      </div>
+                    </div>
+                  </div>
 
-                      <td className="py-3 px-4 text-center font-bold text-slate-800 dark:text-white">
-                        {cust.purchaseCount}
-                      </td>
+                  <div className="text-right shrink-0">
+                    <span className={`text-base font-black ${hasUdhar ? 'text-[#ba1a1a]' : 'text-[#006c49]'}`}>
+                      {formatINR(cust.outstandingUdhar || 0)}
+                    </span>
+                    <span className="text-[10px] text-[#707971] block font-medium">
+                      {hasUdhar ? 'Udhar Due' : 'Paid Clear'}
+                    </span>
+                  </div>
+                </div>
 
-                      <td className="py-3 px-4 text-right font-black text-slate-900 dark:text-white">
-                        {formatINR(cust.totalSpending)}
-                      </td>
+                {/* Card Actions */}
+                <div className="pt-2.5 border-t border-dashed border-[#c0c9c0]/30 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      onClick={() => {
+                        setHistoryModalCustomer(cust);
+                        setIsHistoryModalOpen(true);
+                      }}
+                      className="px-3 py-1 bg-[#eaedff] hover:bg-[#dae2fd] text-[#131b2e] text-[11px] font-bold rounded-full flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[14px] text-[#006c49]">receipt_long</span>
+                      <span>Statement &amp; PDF</span>
+                    </button>
 
-                      <td className="py-3 px-4 text-right">
-                        {cust.outstandingUdhar > 0 ? (
-                          <span className="font-black text-red-600 bg-red-50 dark:bg-red-950/40 px-2 py-0.5 rounded">
-                            {formatINR(cust.outstandingUdhar)}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 font-mono">₹0</span>
-                        )}
-                      </td>
+                    <button
+                      onClick={() => onStartPosWithCustomer(cust.id!)}
+                      className="px-3 py-1 bg-[#6cf8bb]/40 text-[#006c49] hover:bg-[#6cf8bb]/60 text-[11px] font-bold rounded-full flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">point_of_sale</span>
+                      <span>+ POS Bill</span>
+                    </button>
+                  </div>
 
-                      <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
+                    {hasUdhar && (
+                      <>
                         <button
                           onClick={() => {
-                            setHistoryModalCustomer(cust);
-                            setIsHistoryModalOpen(true);
+                            setSelectedProfileCustomer(cust);
+                            setRepaymentAmount(cust.outstandingUdhar.toString());
+                            setIsRepaymentModalOpen(true);
                           }}
-                          className="p-1.5 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-slate-700 rounded-lg"
-                          title="Send / View Purchase History (खरीददारी का विवरण भेजें)"
+                          className="px-3 py-1 bg-[#006c49] hover:bg-[#005236] text-white text-[11px] font-bold rounded-full shadow-xs active:scale-95 transition-transform cursor-pointer"
                         >
-                          <ShoppingBag className="w-4 h-4 text-emerald-600" />
+                          Receive ₹
                         </button>
+
                         <button
-                          onClick={() => {
-                            if (onInspectCreditScore && cust.id) {
-                              onInspectCreditScore(cust.id);
-                            } else if (setActiveTab) {
-                              setActiveTab('credit-score');
-                            }
-                          }}
-                          className="p-1.5 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-slate-700 rounded-lg"
-                          title="View Kirana Credit Score (CIBIL)"
+                          onClick={() => handleSendReminderWhatsApp(cust)}
+                          className="px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold rounded-full flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
                         >
-                          <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                          <span className="material-symbols-outlined text-[13px]">chat</span>
+                          <span>WhatsApp</span>
                         </button>
-                        <button
-                          onClick={() => setSelectedProfileCustomer(cust)}
-                          className="p-1.5 text-kirana-700 hover:bg-kirana-50 dark:hover:bg-slate-700 rounded-lg"
-                          title="View Customer Profile & Purchase History"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            setUdharAdjustCustomer(cust);
-                            setIsUdharAdjustModalOpen(true);
-                          }}
-                          className="p-1.5 text-amber-700 hover:bg-amber-50 dark:hover:bg-slate-700 rounded-lg"
-                          title="Update Previous Udhar (तारीख याद न हो तो भी)"
-                        >
-                          <CreditCard className="w-4 h-4 text-amber-600" />
-                        </button>
-                        <button
-                          onClick={() => openEditModal(cust)}
-                          className="p-1.5 text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg"
-                          title="Edit Customer"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteCustomer(cust)}
-                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-700 rounded-lg"
-                          title="Delete Customer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
+                      </>
+                    )}
+
+                    <button
+                      onClick={() => openEditModal(cust)}
+                      className="w-7 h-7 rounded-full bg-[#faf8ff] border border-[#c0c9c0]/40 flex items-center justify-center text-[#707971] hover:text-[#131b2e] cursor-pointer"
+                      title="Edit Customer Details"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">edit</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
 
       {/* Customer Profile & Purchase History Modal */}

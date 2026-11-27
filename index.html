@@ -2,6 +2,64 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (function() {
+        function createStorageShim() {
+          var store = {};
+          return {
+            getItem: function(key) {
+              return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
+            },
+            setItem: function(key, val) {
+              store[key] = String(val);
+            },
+            removeItem: function(key) {
+              delete store[key];
+            },
+            clear: function() {
+              store = {};
+            },
+            key: function(idx) {
+              return Object.keys(store)[idx] || null;
+            },
+            get length() {
+              return Object.keys(store).length;
+            }
+          };
+        }
+
+        function ensureStorage(name) {
+          try {
+            var s = window[name];
+            if (!s) throw new Error('Storage missing');
+            var testKey = '__test_storage_' + Math.random();
+            s.setItem(testKey, '1');
+            s.removeItem(testKey);
+          } catch (e) {
+            var shim = createStorageShim();
+            try {
+              Object.defineProperty(window, name, {
+                value: shim,
+                writable: true,
+                configurable: true,
+                enumerable: true
+              });
+            } catch (_) {
+              try {
+                Object.defineProperty(Window.prototype, name, {
+                  get: function() { return shim; },
+                  configurable: true,
+                  enumerable: true
+                });
+              } catch (_) {}
+            }
+          }
+        }
+
+        ensureStorage('localStorage');
+        ensureStorage('sessionStorage');
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="alternate icon" type="image/png" href="/logo.png" />
     <link rel="apple-touch-icon" href="/logo.svg" />
