@@ -1,12 +1,18 @@
 {
-  "name": "Mohit Kirana - Grocery POS & Store Management",
+  "name": "Mohit Kirana - Smart Grocery POS & Store Management",
   "short_name": "Mohit Kirana",
   "description": "Offline-ready grocery shop management, POS billing, customer ledger and inventory control",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f0fdf4",
-  "theme_color": "#15803d",
+  "background_color": "#f0fdf6",
+  "theme_color": "#047857",
   "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
     {
       "src": "/logo.png",
       "sizes": "192x192 512x512",

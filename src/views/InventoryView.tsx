@@ -71,6 +71,8 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
   const [formUnit, setFormUnit] = useState<UnitType>('packet');
   const [formPurchasePrice, setFormPurchasePrice] = useState<string>('');
   const [formSellingPrice, setFormSellingPrice] = useState<string>('');
+  const [formPackSize, setFormPackSize] = useState<string>('4');
+  const [formPackPrice, setFormPackPrice] = useState<string>('');
   const [formStockQuantity, setFormStockQuantity] = useState<string>('');
   const [formMinThreshold, setFormMinThreshold] = useState<string>('5');
   const [formSupplierName, setFormSupplierName] = useState('');
@@ -113,6 +115,8 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
     setFormUnit(p.unit);
     setFormPurchasePrice(p.purchasePrice.toString());
     setFormSellingPrice(p.sellingPrice.toString());
+    setFormPackSize(p.packSize ? p.packSize.toString() : (p.unit === 'pack4' ? '4' : p.unit === 'patti' ? '12' : p.unit === 'dozen' ? '12' : ''));
+    setFormPackPrice(p.packPrice ? p.packPrice.toString() : '');
     setFormStockQuantity(p.stockQuantity.toString());
     setFormMinThreshold(p.minStockThreshold.toString());
     setFormSupplierName(p.supplierName || '');
@@ -131,6 +135,8 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
     setFormUnit('packet');
     setFormPurchasePrice('');
     setFormSellingPrice('');
+    setFormPackSize('4');
+    setFormPackPrice('');
     setFormStockQuantity('10');
     setFormMinThreshold('5');
     setFormSupplierName('');
@@ -339,6 +345,8 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
         unit: formUnit,
         purchasePrice,
         sellingPrice,
+        packSize: ['pack4', 'patti', 'dozen'].includes(formUnit) ? (parseInt(formPackSize) || (formUnit === 'pack4' ? 4 : 12)) : undefined,
+        packPrice: formPackPrice ? parseFloat(formPackPrice) : undefined,
         stockQuantity: stockQty,
         minStockThreshold: minThreshold,
         supplierName: formSupplierName.trim(),
@@ -370,6 +378,8 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
         unit: formUnit,
         purchasePrice,
         sellingPrice,
+        packSize: ['pack4', 'patti', 'dozen'].includes(formUnit) ? (parseInt(formPackSize) || (formUnit === 'pack4' ? 4 : 12)) : undefined,
+        packPrice: formPackPrice ? parseFloat(formPackPrice) : undefined,
         stockQuantity: stockQty,
         minStockThreshold: minThreshold,
         supplierName: formSupplierName.trim(),
@@ -1308,7 +1318,9 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
                     <option value="box">box (Box)</option>
                     <option value="bottle">bottle (Bottle)</option>
                     <option value="carton">carton (Carton)</option>
-                    <option value="dozen">dozen (Dozen)</option>
+                    <option value="dozen">dozen (Dozen - 12 pcs)</option>
+                    <option value="pack4">pack4 (Pack of 4 - e.g. Soaps 4x, Maggi 4-pack)</option>
+                    <option value="patti">patti (Patti / लड़ी - e.g. Snacks 10/12/15 pkts)</option>
                   </select>
                 </div>
 
@@ -1341,6 +1353,76 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
                   />
                 </div>
               </div>
+
+              {/* Multipack / Patti / Dozen Configuration Card */}
+              {['pack4', 'patti', 'dozen'].includes(formUnit) && (
+                <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-950 dark:text-indigo-200 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-extrabold flex items-center gap-1.5">
+                      <span>📦</span>
+                      <span>
+                        {formUnit === 'pack4' ? 'Pack of 4 (साबुन 4x / Multi-pack)' : formUnit === 'patti' ? 'Patti / लड़ी (10, 12, 15 Pkts)' : 'Dozen (12 Pieces)'}
+                      </span>
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-200 dark:bg-indigo-900 text-indigo-800 dark:text-indigo-300">
+                      Break-Pack Retail Selling
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="space-y-1">
+                      <label className="font-bold text-[11px] text-slate-700 dark:text-slate-300">
+                        Items in Pack (लड़ी/पैक में कितने पीस):
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          value={formPackSize}
+                          onChange={(e) => setFormPackSize(e.target.value)}
+                          placeholder={formUnit === 'pack4' ? '4' : '12'}
+                          className="w-full px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 font-bold text-xs"
+                        />
+                        {formUnit === 'patti' && (
+                          <div className="flex gap-1 shrink-0">
+                            {['10', '12', '15'].map((num) => (
+                              <button
+                                key={num}
+                                type="button"
+                                onClick={() => setFormPackSize(num)}
+                                className={`px-2 py-1 text-[10px] font-bold rounded-lg border transition-all ${
+                                  formPackSize === num
+                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    : 'bg-white dark:bg-slate-800 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300'
+                                }`}
+                              >
+                                {num}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="font-bold text-[11px] text-slate-700 dark:text-slate-300">
+                        Full Pack Price (₹ पूरी लड़ी/पैक):
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={formPackPrice}
+                        onChange={(e) => setFormPackPrice(e.target.value)}
+                        placeholder={formSellingPrice ? (parseFloat(formSellingPrice) * (parseInt(formPackSize) || 4)).toString() : 'e.g. 155'}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 font-bold text-xs text-indigo-700 dark:text-indigo-300"
+                      />
+                    </div>
+                  </div>
+
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    💡 Tip: In POS, you can sell either <strong>1 single piece</strong> (e.g. ₹{formSellingPrice || '10'}) or the <strong>full pack/patti</strong> (e.g. ₹{formPackPrice || '105'}) in 1-tap!
+                  </p>
+                </div>
+              )}
 
               {/* Retail Loose Kirana Item Informative Banner */}
               {['kg', 'litre', 'g', 'ml'].includes(formUnit) && (

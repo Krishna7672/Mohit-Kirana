@@ -1,4 +1,4 @@
-export type UnitType = 'kg' | 'g' | 'litre' | 'ml' | 'packet' | 'piece' | 'dozen' | 'box' | 'bottle' | 'carton';
+export type UnitType = 'kg' | 'g' | 'litre' | 'ml' | 'packet' | 'piece' | 'dozen' | 'box' | 'bottle' | 'carton' | 'pack4' | 'patti';
 
 export type PaymentMethod = 'cash' | 'upi' | 'split' | 'udhar';
 
@@ -14,6 +14,8 @@ export interface Product {
   sellingPrice: number;
   stockQuantity: number;
   minStockThreshold: number;
+  packSize?: number;
+  packPrice?: number;
   supplierId?: number;
   supplierName?: string;
   expiryDate?: string;
@@ -49,6 +51,8 @@ export interface InvoiceItem {
   total: number;
   subUnitLabel?: string;
   isCustomPrice?: boolean;
+  packSize?: number;
+  packPrice?: number;
 }
 
 export interface Invoice {
@@ -172,4 +176,6 @@ export interface CartItem {
   total: number;
   subUnitLabel?: string;
   isCustomPrice?: boolean;
+  packSize?: number;
+  packPrice?: number;
 }

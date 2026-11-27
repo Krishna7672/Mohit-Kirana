@@ -77,6 +77,7 @@ export interface WeightPreset {
 
 export const KG_PRESETS: WeightPreset[] = [
   { label: '25g', subLabel: '0.025kg', qty: 0.025 },
+  { label: '30g', subLabel: '0.03kg', qty: 0.03 },
   { label: '50g', subLabel: '0.05kg', qty: 0.05 },
   { label: '100g', subLabel: '0.1kg', qty: 0.1 },
   { label: '200g', subLabel: '0.2kg', qty: 0.2 },
@@ -103,6 +104,7 @@ export const LITRE_PRESETS: WeightPreset[] = [
 
 export const GRAM_PRESETS: WeightPreset[] = [
   { label: '25g', qty: 25 },
+  { label: '30g', qty: 30 },
   { label: '50g', qty: 50 },
   { label: '100g', qty: 100 },
   { label: '250g', qty: 250 },
@@ -160,6 +162,14 @@ export function formatQuantityWithSubUnit(qty: number, unit: string, subUnitLabe
 
   if (unit === 'ml') {
     return `${qty}ml`;
+  }
+
+  if (unit === 'pack4') {
+    return `${qty} Pack (4pc)`;
+  }
+
+  if (unit === 'patti') {
+    return `${qty} Patti (लड़ी)`;
   }
 
   return `${qty} ${unit}`;

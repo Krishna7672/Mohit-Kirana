@@ -20,7 +20,10 @@ import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { WeightPriceAdjustModal } from '../components/WeightPriceAdjustModal';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
+import { AppLogo } from '../components/AppLogo';
 import {
+  SlidersHorizontal,
+  MessageCircle,
   Search,
   Barcode,
   Trash2,
@@ -174,7 +177,59 @@ export const POSBillingView: React.FC<Props> = ({
   }, [customers, customerModalSearch]);
 
   // Add product to cart with optional sub-unit label (e.g. 250g, 25g)
-  const addToCart = (product: Product, qtyToAdd: number = 1, subUnitLabel?: string) => {
+  // Helper for Multipack (Pack of 4 soaps, Patti 10/12/15, Dozen)
+  const getMultipackInfo = (product: Product) => {
+    const isP4 = product.unit === 'pack4' || product.name.toLowerCase().includes('pack of 4') || (product.packSize === 4);
+    const isPatti = product.unit === 'patti' || product.name.toLowerCase().includes('patti') || product.name.toLowerCase().includes('लड़ी');
+    const isDozen = product.unit === 'dozen' || product.name.toLowerCase().includes('dozen') || product.name.toLowerCase().includes('दर्जन');
+
+    if (isP4) {
+      const packCount = product.packSize || 4;
+      const piecePrice = product.sellingPrice;
+      const packPrice = product.packPrice || (piecePrice * packCount > 10 ? piecePrice * packCount - 5 : piecePrice * packCount);
+      return { isMultipack: true, type: 'pack4', packCount, packPrice, piecePrice, packLabel: `Pack ${packCount}pc`, pieceLabel: '1 Soap' };
+    }
+
+    if (isPatti) {
+      const packCount = product.packSize || 12;
+      const piecePrice = product.sellingPrice;
+      const packPrice = product.packPrice || (piecePrice * packCount > 15 ? piecePrice * packCount - 15 : piecePrice * packCount);
+      return { isMultipack: true, type: 'patti', packCount, packPrice, piecePrice, packLabel: `लड़ी ${packCount}x`, pieceLabel: '1 Pkt' };
+    }
+
+    if (isDozen) {
+      const packCount = 12;
+      const packPrice = product.packPrice || product.sellingPrice;
+      const piecePrice = Math.round((packPrice / 12) * 10) / 10;
+      return { isMultipack: true, type: 'dozen', packCount, packPrice, piecePrice, packLabel: 'Dozen 12x', pieceLabel: '1 Pc' };
+    }
+
+    return { isMultipack: false, type: '', packCount: 1, packPrice: product.sellingPrice, piecePrice: product.sellingPrice, packLabel: '', pieceLabel: '' };
+  };
+
+  // Open custom weight modal directly from product catalog card
+  const openWeightPriceModalForProduct = (product: Product) => {
+    const existing = cart.find((i) => i.product.id === product.id);
+    if (existing) {
+      setEditingCartItem(existing);
+      setIsWeightPriceModalOpen(true);
+    } else {
+      const initQty = product.unit === 'kg' ? 0.25 : 1;
+      const tempItem: CartItem = {
+        product,
+        quantity: initQty,
+        unitPrice: product.sellingPrice,
+        discount: 0,
+        subUnitLabel: product.unit === 'kg' ? '250g' : undefined,
+        total: Math.round(initQty * product.sellingPrice * 100) / 100,
+      };
+      setCart((prev) => [...prev, tempItem]);
+      setEditingCartItem(tempItem);
+      setIsWeightPriceModalOpen(true);
+    }
+  };
+
+  const addToCart = (product: Product, qtyToAdd: number = 1, subUnitLabel?: string, customUnitPrice?: number) => {
     if (product.stockQuantity <= 0) {
       alert(`"${product.name}" is currently out of stock!`);
       return;
@@ -204,10 +259,11 @@ export const POSBillingView: React.FC<Props> = ({
           {
             product,
             quantity: initialQty,
-            unitPrice: product.sellingPrice,
+            unitPrice: customUnitPrice !== undefined ? customUnitPrice : product.sellingPrice,
             discount: 0,
             subUnitLabel,
-            total: Math.round((initialQty * product.sellingPrice) * 100) / 100,
+            isCustomPrice: customUnitPrice !== undefined,
+            total: Math.round((initialQty * (customUnitPrice !== undefined ? customUnitPrice : product.sellingPrice)) * 100) / 100,
           },
         ];
       }
@@ -861,10 +917,10 @@ export const POSBillingView: React.FC<Props> = ({
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-lg whitespace-nowrap font-medium transition-all ${
+                  className={`px-3 py-1.5 rounded-xl whitespace-nowrap font-bold text-xs transition-all cursor-pointer ${
                     selectedCategory === cat
-                      ? 'bg-kirana-700 text-white shadow-sm font-bold'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                      ? 'bg-kirana-600 text-white shadow-md shadow-kirana-600/30 scale-102 ring-2 ring-kirana-500/20'
+                      : 'bg-slate-100 dark:bg-slate-700/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 border border-slate-200/60 dark:border-slate-700/60'
                   }`}
                 >
                   {cat}
@@ -895,63 +951,162 @@ export const POSBillingView: React.FC<Props> = ({
                     product.stockQuantity > 0 &&
                     product.stockQuantity <= product.minStockThreshold;
 
+                  const inCartItem = cart.find((i) => i.product.id === product.id);
+                  const inCartQty = inCartItem ? inCartItem.quantity : 0;
+
                   return (
-                    <button
+                    <div
                       key={product.id}
-                      disabled={isOutOfStock}
-                      onClick={() => addToCart(product, 1)}
-                      className={`relative p-3 rounded-xl border text-left flex flex-col justify-between transition-all group ${
+                      onClick={() => !isOutOfStock && addToCart(product, 1)}
+                      className={`relative p-3.5 rounded-2xl border text-left flex flex-col justify-between transition-all group select-none ${
                         isOutOfStock
-                          ? 'opacity-50 cursor-not-allowed bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-                          : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 hover:border-kirana-500 hover:shadow-md active:scale-98'
+                          ? 'opacity-55 cursor-not-allowed bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                          : inCartQty > 0
+                          ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-500/60 dark:border-emerald-600/50 shadow-sm ring-1 ring-emerald-500/30 cursor-pointer'
+                          : 'bg-white dark:bg-slate-800/90 border-slate-200/90 dark:border-slate-700/80 hover:border-kirana-500 hover:shadow-md cursor-pointer active:scale-99'
                       }`}
                     >
                       <div>
+                        {/* Top Meta: Brand/Category & Stock Badge */}
                         <div className="flex items-start justify-between gap-1">
-                          <span className="text-[10px] text-slate-400 font-medium truncate">
+                          <span className="text-[10px] text-slate-400 font-semibold truncate uppercase tracking-wider">
                             {product.brand || product.category}
                           </span>
                           {isOutOfStock ? (
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
                               Out
                             </span>
                           ) : isLowStock ? (
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                               {product.stockQuantity} left
                             </span>
-                          ) : null}
+                          ) : inCartQty > 0 ? (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-600 text-white shadow-2xs">
+                              {inCartQty} in bill
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-medium text-slate-400">
+                              {product.stockQuantity} left
+                            </span>
+                          )}
                         </div>
-                        <h4 className="text-xs font-bold text-slate-800 dark:text-white line-clamp-2 mt-1 leading-snug">
+
+                        {/* Product Title */}
+                        <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2 mt-1.5 leading-snug">
                           {product.name}
                         </h4>
                       </div>
 
-                      <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between">
-                        <span className="font-extrabold text-sm text-kirana-800 dark:text-kirana-400">
-                          {formatINR(product.sellingPrice)}
-                        </span>
-                        <span className="text-[10px] text-slate-400">
-                          /{product.unit}
-                        </span>
+                      {/* Price and Add / Quantity Stepper Button */}
+                      <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between gap-1">
+                        <div>
+                          <span className="font-black text-sm text-slate-900 dark:text-white">
+                            {formatINR(product.sellingPrice)}
+                          </span>
+                          <span className="text-[10px] text-slate-400 ml-0.5">
+                            /{product.unit}
+                          </span>
+                        </div>
+
+                        {/* Stepper or Add pill */}
+                        {!isOutOfStock && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="shrink-0"
+                          >
+                            {inCartQty === 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => addToCart(product, 1)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white dark:bg-emerald-950/60 dark:hover:bg-emerald-600 dark:text-emerald-300 dark:hover:text-white font-extrabold text-[11px] transition-all flex items-center gap-1 shadow-2xs"
+                              >
+                                <Plus className="w-3 h-3" />
+                                <span>Add</span>
+                              </button>
+                            ) : (
+                              <div className="flex items-center gap-1 bg-emerald-600 text-white rounded-lg px-1.5 py-0.5 shadow-xs font-black text-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => updateQuantity(product.id!, Math.max(0, inCartQty - 1))}
+                                  className="p-0.5 hover:bg-emerald-700 rounded active:scale-90"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="px-1 text-[11px]">{inCartQty}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => addToCart(product, 1)}
+                                  className="p-0.5 hover:bg-emerald-700 rounded active:scale-90"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
+
+                      {/* Multipack / Patti / Dozen Dual Quick Sell Action */}
+                      {(() => {
+                        const mp = getMultipackInfo(product);
+                        if (mp.isMultipack && !isOutOfStock) {
+                          return (
+                            <div
+                              className="mt-2 pt-1.5 border-t border-dashed border-indigo-200 dark:border-indigo-800/80 flex items-center gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => addToCart(product, 1, mp.pieceLabel, mp.piecePrice)}
+                                className="flex-1 py-1 px-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 hover:text-white dark:bg-indigo-950/60 dark:hover:bg-indigo-600 text-indigo-700 dark:text-indigo-300 font-extrabold text-[10px] text-center transition-all border border-indigo-200/60 dark:border-indigo-800"
+                                title={`Sell 1 single piece at ₹${mp.piecePrice}`}
+                              >
+                                + {mp.pieceLabel} ₹{mp.piecePrice}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => addToCart(product, mp.packCount, mp.packLabel, Math.round((mp.packPrice / mp.packCount) * 100) / 100)}
+                                className="flex-1 py-1 px-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10px] text-center shadow-xs transition-all"
+                                title={`Sell full pack of ${mp.packCount} at ₹${mp.packPrice}`}
+                              >
+                                {mp.packLabel} ₹{mp.packPrice}
+                              </button>
+                            </div>
+                          );
+                        }
+                        return null;
+                      })()}
 
                       {/* Quick fraction chips for kg, litre, g items right on catalog card */}
                       {['kg', 'litre', 'g'].includes(product.unit) && !isOutOfStock && (
                         <div
-                          className="mt-2 pt-1.5 border-t border-dashed border-slate-100 dark:border-slate-700/80 flex items-center gap-1 overflow-x-auto scrollbar-none"
+                          className="mt-2 pt-1.5 border-t border-dashed border-slate-200 dark:border-slate-700/80 flex items-center gap-1 overflow-x-auto scrollbar-none"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <span className="text-[9px] text-slate-400 font-bold shrink-0">Retail:</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openWeightPriceModalForProduct(product);
+                            }}
+                            className="px-1.5 py-0.5 rounded-md bg-amber-100 hover:bg-amber-600 hover:text-white dark:bg-amber-950/80 dark:hover:bg-amber-600 text-[9px] font-black text-amber-800 dark:text-amber-200 transition-colors cursor-pointer flex items-center gap-0.5 shrink-0"
+                            title="Tune grams, rupee worth or rate override"
+                          >
+                            <SlidersHorizontal className="w-2.5 h-2.5" />
+                            <span>tune</span>
+                          </button>
                           {(product.unit === 'kg'
                             ? [
+                                { label: '30g', qty: 0.03 },
                                 { label: '100g', qty: 0.1 },
                                 { label: '250g', qty: 0.25 },
                                 { label: '500g', qty: 0.5 },
                                 { label: '1kg', qty: 1 },
-                                { label: '2kg', qty: 2 },
                               ]
                             : product.unit === 'g'
                             ? [
+                                { label: '30g', qty: 30 },
                                 { label: '50g', qty: 50 },
                                 { label: '100g', qty: 100 },
                                 { label: '250g', qty: 250 },
@@ -962,7 +1117,6 @@ export const POSBillingView: React.FC<Props> = ({
                                 { label: '250ml', qty: 0.25 },
                                 { label: '500ml', qty: 0.5 },
                                 { label: '1L', qty: 1 },
-                                { label: '2L', qty: 2 },
                               ]
                           ).map((preset) => (
                             <button
@@ -972,7 +1126,7 @@ export const POSBillingView: React.FC<Props> = ({
                                 e.stopPropagation();
                                 addToCart(product, preset.qty, preset.label);
                               }}
-                              className="px-1.5 py-0.5 rounded bg-kirana-50 hover:bg-kirana-600 hover:text-white dark:bg-slate-700 dark:hover:bg-kirana-600 text-[10px] font-bold text-kirana-800 dark:text-kirana-300 transition-colors"
+                              className="px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-kirana-600 hover:text-white dark:bg-slate-700/80 dark:hover:bg-kirana-600 text-[10px] font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
                               title={`Add ${preset.label} to bill`}
                             >
                               +{preset.label}
@@ -980,7 +1134,7 @@ export const POSBillingView: React.FC<Props> = ({
                           ))}
                         </div>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -1272,7 +1426,7 @@ export const POSBillingView: React.FC<Props> = ({
 
                   {/* Fast Denomination Chips */}
                   <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-                    {[100, 200, 500, 1000].map((amt) => (
+                    {[50, 100, 200, 500, 1000, 2000].map((amt) => (
                       <button
                         key={amt}
                         type="button"
@@ -1409,19 +1563,40 @@ export const POSBillingView: React.FC<Props> = ({
                 </div>
               )}
 
-              {/* Complete Sale Button */}
-              <button
-                onClick={handleCheckout}
-                disabled={isProcessingCheckout || cart.length === 0}
-                className="w-full py-3.5 bg-gradient-to-r from-kirana-700 via-kirana-600 to-emerald-600 hover:from-kirana-800 hover:to-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm rounded-xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 active:scale-98"
-              >
-                <Sparkles className="w-4 h-4 text-yellow-300" />
-                <span>
-                  {isProcessingCheckout
-                    ? 'Saving Bill...'
-                    : `Complete Bill • ${formatINR(grandTotal)}`}
-                </span>
-              </button>
+              {/* Checkout Action Toolbar */}
+              <div className="grid grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const phone = selectedCustomer?.phone || '';
+                    await handleCheckout();
+                    if (phone) {
+                      const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+                      const msg = `*MOHIT KIRANA STORE*\nInvoice Total: ₹${grandTotal}\nItems: ${cart.map((c) => `${c.product.name} (${c.subUnitLabel || c.quantity})`).join(', ')}\nThank you for shopping with us!`;
+                      window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+                    }
+                  }}
+                  disabled={isProcessingCheckout || cart.length === 0}
+                  className="col-span-1 py-3.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex flex-col items-center justify-center gap-0.5 active:scale-95 cursor-pointer"
+                  title="Save bill and open WhatsApp with receipt"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>WhatsApp</span>
+                </button>
+
+                <button
+                  onClick={handleCheckout}
+                  disabled={isProcessingCheckout || cart.length === 0}
+                  className="col-span-3 py-3.5 bg-gradient-to-r from-kirana-700 via-kirana-600 to-emerald-600 hover:from-kirana-800 hover:to-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm rounded-xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 active:scale-98 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-yellow-300" />
+                  <span>
+                    {isProcessingCheckout
+                      ? 'Saving Bill...'
+                      : `Complete Bill • ${formatINR(grandTotal)}`}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1720,8 +1895,8 @@ export const POSBillingView: React.FC<Props> = ({
           <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 flex flex-col items-center text-center space-y-4">
             <div className="flex items-center justify-between w-full">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg overflow-hidden bg-white shadow-xs">
-                  <img src="/logo.png" alt="Store Logo" className="w-full h-full object-cover" />
+                <div className="w-8 h-8 rounded-xl overflow-hidden shadow-xs">
+                  <AppLogo className="w-full h-full" />
                 </div>
                 <div className="text-left">
                   <h4 className="font-black text-sm text-slate-900 dark:text-white leading-tight">

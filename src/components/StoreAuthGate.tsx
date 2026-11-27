@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Lock, ShieldCheck, Eye, EyeOff, AlertCircle, ArrowRight, Store, Mail } from 'lucide-react';
+import { AppLogo } from './AppLogo';
 
 interface Props {
   onSuccess: () => void;
@@ -119,16 +120,8 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
       <div className="w-full max-w-md bg-slate-800/90 backdrop-blur-md border border-slate-700/80 rounded-3xl shadow-2xl p-6 sm:p-8 relative z-10 text-white">
         {/* Brand Logo & Header */}
         <div className="text-center space-y-3 mb-6">
-          <div className="w-20 h-20 mx-auto rounded-2xl overflow-hidden ring-4 ring-emerald-500/30 shadow-xl bg-white p-0.5">
-            <img
-              src="/logo.png"
-              alt="Mohit Kirana Logo"
-              className="w-full h-full object-cover rounded-xl"
-              onError={(e) => {
-                // fallback to jpg if png not found
-                (e.target as HTMLImageElement).src = '/logo.jpg';
-              }}
-            />
+          <div className="w-20 h-20 mx-auto rounded-3xl overflow-hidden ring-4 ring-emerald-500/30 shadow-xl p-0.5">
+            <AppLogo className="w-full h-full rounded-2xl" />
           </div>
 
           <div>

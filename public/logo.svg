@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <!-- Background Gradient: Vibrant Emerald to Deep Botanical Forest -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="45%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#022c22" />
+    </linearGradient>
+
+    <!-- Top Gloss Glass Sweep -->
+    <linearGradient id="glassGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0" />
+    </linearGradient>
+
+    <!-- Warm Honey Gold Gradient -->
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="45%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+
+    <!-- Fresh Mint Accent Gradient -->
+    <linearGradient id="mintGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a7f3d0" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+
+    <!-- Basket Body Gradient -->
+    <linearGradient id="basketGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#f1f5f9" />
+    </linearGradient>
+
+    <!-- Soft Ambient Drop Shadow -->
+    <filter id="dropShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#011f18" flood-opacity="0.5" />
+    </filter>
+
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Squircle Base with Rich Emerald Gradient -->
+  <rect width="512" height="512" rx="118" fill="url(#bgGrad)" />
+
+  <!-- Inner Contrast Ring -->
+  <rect x="6" y="6" width="500" height="500" rx="112" fill="none" stroke="#ffffff" stroke-width="3" stroke-opacity="0.22" />
+
+  <!-- Top Glass Highlight Arc -->
+  <path d="M0 118 C0 52.8 52.8 0 118 0 L394 0 C459.2 0 512 52.8 512 118 L512 215 C330 255 170 255 0 215 Z" fill="url(#glassGrad)" />
+
+  <!-- Main Emblem Group with Drop Shadow -->
+  <g filter="url(#dropShadow)">
+    <!-- Fresh Organic Sprout Leaves (Forms a graceful 'M' monogram for Mohit) -->
+    <!-- Left Leaf (Mint Fresh) -->
+    <path d="M256 162 C228 108 166 112 154 162 C170 196 220 188 256 162 Z" fill="url(#mintGrad)" />
+    <path d="M184 168 C212 152 238 158 256 162" stroke="#047857" stroke-width="3.5" stroke-linecap="round" fill="none" />
+
+    <!-- Right Golden Harvest Grain / Leaf (Prosperity & Abundance) -->
+    <path d="M256 162 C284 104 350 110 358 158 C340 192 292 184 256 162 Z" fill="url(#goldGrad)" />
+    <path d="M328 164 C300 152 274 158 256 162" stroke="#b45309" stroke-width="3.5" stroke-linecap="round" fill="none" />
+
+    <!-- Center Sprout Bud -->
+    <circle cx="256" cy="162" r="7" fill="#ffffff" />
+
+    <!-- Modern Shopping Basket Handle -->
+    <path d="M178 214 V164 C178 121 213 86 256 86 C299 86 334 121 334 164 V214" 
+          stroke="#ffffff" stroke-width="24" stroke-linecap="round" fill="none" />
+
+    <!-- Basket Rim -->
+    <rect x="112" y="204" width="288" height="32" rx="16" fill="#ffffff" />
+
+    <!-- Basket Body (Modern Rounded Trapezoid) -->
+    <path d="M138 236 L164 374 C167 390 181 402 197 402 L315 402 C331 402 345 390 348 374 L374 236 Z" 
+          fill="url(#basketGrad)" />
+
+    <!-- Modern Slats / Grooves in Slate -->
+    <g stroke="#cbd5e1" stroke-width="5" stroke-linecap="round">
+      <line x1="184" y1="262" x2="200" y2="380" />
+      <line x1="232" y1="262" x2="238" y2="380" />
+      <line x1="280" y1="262" x2="274" y2="380" />
+      <line x1="328" y1="262" x2="312" y2="380" />
+    </g>
+
+    <!-- Golden Rupee Emblem (Smart POS & Khata) -->
+    <g transform="translate(256, 332)">
+      <circle cx="0" cy="0" r="44" fill="url(#goldGrad)" filter="url(#softGlow)" opacity="0.3" />
+      <circle cx="0" cy="0" r="42" fill="url(#goldGrad)" />
+      <circle cx="0" cy="0" r="38" fill="none" stroke="#fef3c7" stroke-width="2.5" />
+      <!-- Rupee Symbol (₹) -->
+      <path d="M-15 -18 H15 M-15 -10 H10 M-15 -18 H-2 C7 -18 12 -13 12 -4 C12 5 6 9 -2 9 H-14 L12 22" 
+            stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    </g>
+  </g>
+
+  <!-- Top-Right Diamond Sparkle Accent -->
+  <g transform="translate(394, 92)" fill="url(#goldGrad)">
+    <path d="M0 -20 Q0 0 20 0 Q0 0 0 20 Q0 0 -20 0 Q0 0 0 -20 Z" />
+  </g>
+  <circle cx="424" cy="116" r="4" fill="#fef08a" opacity="0.85" />
+</svg>

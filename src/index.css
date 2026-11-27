@@ -9,6 +9,15 @@
 
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overscroll-behavior-y: contain;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* GPU-accelerated touch-friendly interaction on mobile */
+  button, a, input, select {
+    touch-action: manipulation;
   }
 
   h1, h2, h3, h4, .font-heading {

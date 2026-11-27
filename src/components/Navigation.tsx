@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { AppLogo } from './AppLogo';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -98,8 +99,8 @@ export const Navigation: React.FC<Props> = ({
       <aside className={`no-print ${forceMobileLayout ? 'hidden' : 'hidden lg:flex'} flex-col w-64 bg-white dark:bg-kirana-950 text-slate-800 dark:text-white shrink-0 shadow-xl border-r border-slate-200 dark:border-kirana-900 z-30 transition-colors duration-200`}>
         {/* Brand Header with New App Logo */}
         <div className="p-4 flex items-center gap-3 border-b border-slate-200 dark:border-kirana-900/60 bg-slate-50/90 dark:bg-kirana-900/40 transition-colors">
-          <div className="w-11 h-11 rounded-xl overflow-hidden shadow-xs ring-1 ring-slate-200 dark:ring-emerald-500/30 shrink-0 bg-white">
-            <img src="/logo.png" alt="Mohit Kirana Logo" className="w-full h-full object-cover" />
+          <div className="w-11 h-11 rounded-2xl overflow-hidden shadow-xs ring-1 ring-slate-200 dark:ring-emerald-500/30 shrink-0">
+            <AppLogo className="w-full h-full" />
           </div>
           <div className="overflow-hidden min-w-0">
             <h1 className="font-extrabold text-base tracking-tight text-slate-900 dark:text-white truncate">
@@ -226,8 +227,8 @@ export const Navigation: React.FC<Props> = ({
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className="w-8 h-8 rounded-lg overflow-hidden ring-1 ring-slate-200 dark:ring-white/20 shrink-0 shadow-xs bg-white">
-            <img src="/logo.png" alt="Mohit Kirana Logo" className="w-full h-full object-cover" />
+          <div className="w-8 h-8 rounded-xl overflow-hidden ring-1 ring-slate-200 dark:ring-white/20 shrink-0 shadow-xs">
+            <AppLogo className="w-full h-full" />
           </div>
 
           <span className="font-extrabold text-sm tracking-tight truncate max-w-[130px] sm:max-w-[200px] text-slate-900 dark:text-white">
@@ -309,8 +310,8 @@ export const Navigation: React.FC<Props> = ({
             {/* Drawer Header */}
             <div className="p-4 flex items-center justify-between border-b border-slate-200 dark:border-kirana-900/70 bg-slate-50/90 dark:bg-kirana-900/40">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl overflow-hidden shadow-xs ring-1 ring-slate-200 dark:ring-white/20 shrink-0 bg-white">
-                  <img src="/logo.png" alt="Mohit Kirana Logo" className="w-full h-full object-cover" />
+                <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-xs ring-1 ring-slate-200 dark:ring-white/20 shrink-0">
+                  <AppLogo className="w-full h-full" />
                 </div>
                 <div className="overflow-hidden">
                   <h3 className="font-extrabold text-sm tracking-tight truncate text-slate-900 dark:text-white">
