@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
 import { db, SAMPLE_PRODUCTS, SAMPLE_CUSTOMERS, exportDatabaseBackup } from './index';
+import { safeStorage } from '../utils/storage';
 import type {
   Product,
   Customer,
@@ -27,15 +28,15 @@ import {
 export { DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_ANON_KEY, DEFAULT_SUPABASE_EMAIL };
 
 export function getSupabaseConfig(): SupabaseConfig {
-  const storedUrl = localStorage.getItem('kirana_supabase_url');
-  const storedAnonKey = localStorage.getItem('kirana_supabase_anon_key');
-  const storedEmail = localStorage.getItem('kirana_supabase_email');
+  const storedUrl = safeStorage.getItem('kirana_supabase_url');
+  const storedAnonKey = safeStorage.getItem('kirana_supabase_anon_key');
+  const storedEmail = safeStorage.getItem('kirana_supabase_email');
 
   const url = storedUrl && storedUrl.trim() ? storedUrl.trim() : DEFAULT_SUPABASE_URL;
   const anonKey = storedAnonKey && storedAnonKey.trim() ? storedAnonKey.trim() : DEFAULT_SUPABASE_ANON_KEY;
   const email = storedEmail && storedEmail.trim() ? storedEmail.trim() : DEFAULT_SUPABASE_EMAIL;
 
-  const autoSyncStr = localStorage.getItem('kirana_supabase_auto_sync');
+  const autoSyncStr = safeStorage.getItem('kirana_supabase_auto_sync');
   const autoSync = autoSyncStr === null ? Boolean(url && anonKey) : autoSyncStr === 'true';
 
   return { url, anonKey, email, autoSync };
@@ -44,18 +45,18 @@ export function getSupabaseConfig(): SupabaseConfig {
 export function saveSupabaseConfig(config: Partial<SupabaseConfig>) {
   if (config.url !== undefined) {
     const val = config.url.trim() || DEFAULT_SUPABASE_URL;
-    localStorage.setItem('kirana_supabase_url', val);
+    safeStorage.setItem('kirana_supabase_url', val);
   }
   if (config.anonKey !== undefined) {
     const val = config.anonKey.trim() || DEFAULT_SUPABASE_ANON_KEY;
-    localStorage.setItem('kirana_supabase_anon_key', val);
+    safeStorage.setItem('kirana_supabase_anon_key', val);
   }
   if (config.email !== undefined) {
     const val = config.email.trim() || DEFAULT_SUPABASE_EMAIL;
-    localStorage.setItem('kirana_supabase_email', val);
+    safeStorage.setItem('kirana_supabase_email', val);
   }
   if (config.autoSync !== undefined) {
-    localStorage.setItem('kirana_supabase_auto_sync', String(config.autoSync));
+    safeStorage.setItem('kirana_supabase_auto_sync', String(config.autoSync));
   }
 }
 
@@ -183,7 +184,7 @@ export async function syncBidirectional(): Promise<{
   try {
     // 0. Clean up any legacy plaintext snapshots in localStorage for security
     try {
-      localStorage.removeItem('mohit_kirana_offline_snapshot');
+      safeStorage.removeItem('mohit_kirana_offline_snapshot');
     } catch (e) {
       // ignore
     }
@@ -770,7 +771,7 @@ export async function syncBidirectional(): Promise<{
     }
 
     const timestamp = new Date().toISOString();
-    localStorage.setItem('kirana_last_supabase_sync', timestamp);
+    safeStorage.setItem('kirana_last_supabase_sync', timestamp);
 
     const totalProducts = await db.products.count();
     const totalCustomers = await db.customers.count();

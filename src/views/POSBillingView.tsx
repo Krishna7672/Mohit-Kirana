@@ -20,6 +20,7 @@ import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { WeightPriceAdjustModal } from '../components/WeightPriceAdjustModal';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
+import { safeStorage } from '../utils/storage';
 import { AppLogo } from '../components/AppLogo';
 import {
   SlidersHorizontal,
@@ -506,7 +507,7 @@ export const POSBillingView: React.FC<Props> = ({
         }
       }
 
-      const currentTerminal = settings?.posTerminalName || localStorage.getItem('kirana_pos_terminal') || 'POS-1';
+      const currentTerminal = settings?.posTerminalName || safeStorage.getItem('kirana_pos_terminal') || 'POS-1';
       let createdInvoice: Invoice | null = null;
 
       // Execute atomic transaction across all related tables

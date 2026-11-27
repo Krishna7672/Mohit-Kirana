@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Lock, ShieldCheck, Eye, EyeOff, AlertCircle, ArrowRight, Store, Mail } from 'lucide-react';
 import { AppLogo } from './AppLogo';
+import { safeStorage } from '../utils/storage';
 
 interface Props {
   onSuccess: () => void;
@@ -22,7 +23,7 @@ async function computeSha256(message: string): Promise<string> {
 
 export const checkIsAuthenticated = (): boolean => {
   try {
-    const stored = localStorage.getItem(AUTH_STORAGE_KEY) || sessionStorage.getItem(AUTH_STORAGE_KEY);
+    const stored = safeStorage.getItem(AUTH_STORAGE_KEY);
     if (!stored) return false;
     const data = JSON.parse(stored);
     return data && data.verified === true && data.token === AUTH_PAIR_HASH;
@@ -32,8 +33,9 @@ export const checkIsAuthenticated = (): boolean => {
 };
 
 export const clearAuthSession = () => {
-  localStorage.removeItem(AUTH_STORAGE_KEY);
-  sessionStorage.removeItem(AUTH_STORAGE_KEY);
+  try {
+    safeStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {}
 };
 
 export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
@@ -77,11 +79,9 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
           loginAt: new Date().toISOString(),
         });
 
-        if (rememberDevice) {
-          localStorage.setItem(AUTH_STORAGE_KEY, sessionData);
-        } else {
-          sessionStorage.setItem(AUTH_STORAGE_KEY, sessionData);
-        }
+        try {
+          safeStorage.setItem(AUTH_STORAGE_KEY, sessionData);
+        } catch {}
 
         onSuccess();
       } else {

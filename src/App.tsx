@@ -16,13 +16,16 @@ import { CreditScoreView } from './views/CreditScoreView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { PinLockModal } from './components/PinLockModal';
 import { StoreAuthGate, checkIsAuthenticated, clearAuthSession } from './components/StoreAuthGate';
+import { safeStorage } from './utils/storage';
 import { DownloadCloud, X, CheckCircle2, AlertCircle, Mail } from 'lucide-react';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [isDarkMode, setIsDarkMode] = useState(() => {
-    const saved = localStorage.getItem('kirana_theme');
-    if (saved !== null) return saved === 'dark';
+    try {
+      const saved = safeStorage.getItem('kirana_theme');
+      if (saved !== null) return saved === 'dark';
+    } catch {}
     return false; // Default to Light Mode
   });
   const [activeReceiptInvoice, setActiveReceiptInvoice] = useState<Invoice | null>(null);
@@ -132,10 +135,10 @@ export function App() {
   useEffect(() => {
     if (isDarkMode) {
       document.documentElement.classList.add('dark');
-      localStorage.setItem('kirana_theme', 'dark');
+      safeStorage.setItem('kirana_theme', 'dark');
     } else {
       document.documentElement.classList.remove('dark');
-      localStorage.setItem('kirana_theme', 'light');
+      safeStorage.setItem('kirana_theme', 'light');
     }
   }, [isDarkMode]);
 

@@ -37,6 +37,7 @@ export class MohitKiranaDB extends Dexie {
 }
 
 import sampleBackupData from '../data/sampleBackup.json';
+import { safeStorage } from '../utils/storage';
 
 export const db = new MohitKiranaDB();
 
@@ -445,7 +446,7 @@ export async function purgeDemoData(): Promise<{ purgedCount: number; message: s
       }
     });
 
-    localStorage.setItem('mohit_demo_purged_v1', 'true');
+    safeStorage.setItem('mohit_demo_purged_v1', 'true');
     return {
       purgedCount,
       message: 'All fake inventory and demo data removed successfully!'
@@ -470,7 +471,7 @@ export async function autoScanAndSyncData(): Promise<{
     const invoicesCount = await db.invoices.count();
 
     const snapshotKey = 'mohit_kirana_offline_snapshot';
-    const snapshotStr = localStorage.getItem(snapshotKey);
+    const snapshotStr = safeStorage.getItem(snapshotKey);
 
     // 1. If Dexie is completely empty but an offline snapshot exists in localStorage, restore it
     if (productsCount === 0 && customersCount === 0 && snapshotStr) {
@@ -525,8 +526,8 @@ export async function autoScanAndSyncData(): Promise<{
     // 2. If records exist, update local backup snapshot with current live database state
     if (productsCount > 0 || customersCount > 0 || invoicesCount > 0) {
       const currentBackup = await exportDatabaseBackup();
-      localStorage.setItem(snapshotKey, currentBackup);
-      localStorage.setItem('mohit_kirana_last_sync', new Date().toISOString());
+      safeStorage.setItem(snapshotKey, currentBackup);
+      safeStorage.setItem('mohit_kirana_last_sync', new Date().toISOString());
     }
 
     return {

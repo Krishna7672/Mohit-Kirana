@@ -6,6 +6,7 @@ import type { Product, UnitType, StoreSettings } from '../types';
 import { formatINR, formatDate } from '../utils/formatters';
 import { exportProductsCSV, parseProductsCSV } from '../utils/csv';
 import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
+import { safeStorage } from '../utils/storage';
 import { MASTER_GROCERY_CATALOG, type CatalogItem } from '../data/masterCatalog';
 import {
   Package,
@@ -331,7 +332,7 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
     const minThreshold = parseFloat(formMinThreshold) || 5;
     const now = new Date().toISOString();
 
-    const currentTerminal = settings?.posTerminalName || localStorage.getItem('kirana_pos_terminal') || 'POS-1';
+    const currentTerminal = settings?.posTerminalName || safeStorage.getItem('kirana_pos_terminal') || 'POS-1';
 
     if (editingProduct && editingProduct.id) {
       // Update

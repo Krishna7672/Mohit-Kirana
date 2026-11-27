@@ -18,6 +18,7 @@ import {
   isOnline
 } from '../db/supabaseSync';
 import type { StoreSettings } from '../types';
+import { safeStorage } from '../utils/storage';
 import {
   Settings,
   Store,
@@ -83,17 +84,17 @@ export const SettingsView: React.FC<Props> = ({
 
   // AI & Vision Scanner key
   const [geminiApiKey, setGeminiApiKey] = useState(
-    settings.geminiApiKey || localStorage.getItem('kirana_gemini_api_key') || ''
+    settings.geminiApiKey || safeStorage.getItem('kirana_gemini_api_key') || ''
   );
 
   // POS System Number / Terminal Tagging
   const [posTerminalName, setPosTerminalName] = useState(
-    settings.posTerminalName || localStorage.getItem('kirana_pos_terminal') || 'POS-1'
+    settings.posTerminalName || safeStorage.getItem('kirana_pos_terminal') || 'POS-1'
   );
 
   // Mobile layout toggle
   const [forceMobileLayout, setForceMobileLayout] = useState(
-    settings.forceMobileLayout ?? (localStorage.getItem('kirana_force_mobile_layout') === 'true')
+    settings.forceMobileLayout ?? (safeStorage.getItem('kirana_force_mobile_layout') === 'true')
   );
 
   // Multi-Device Access Guide Modal
@@ -118,7 +119,7 @@ export const SettingsView: React.FC<Props> = ({
   const [isSupabaseTesting, setIsSupabaseTesting] = useState(false);
   const [isSupabaseSyncing, setIsSupabaseSyncing] = useState(false);
   const [lastCloudSync, setLastCloudSync] = useState<string | null>(
-    localStorage.getItem('kirana_last_supabase_sync')
+    safeStorage.getItem('kirana_last_supabase_sync')
   );
 
   // Status notification
@@ -170,9 +171,9 @@ export const SettingsView: React.FC<Props> = ({
       supabaseAutoSync,
     };
 
-    localStorage.setItem('kirana_gemini_api_key', geminiApiKey.trim());
-    localStorage.setItem('kirana_pos_terminal', posTerminalName.trim() || 'POS-1');
-    localStorage.setItem('kirana_force_mobile_layout', String(forceMobileLayout));
+    safeStorage.setItem('kirana_gemini_api_key', geminiApiKey.trim());
+    safeStorage.setItem('kirana_pos_terminal', posTerminalName.trim() || 'POS-1');
+    safeStorage.setItem('kirana_force_mobile_layout', String(forceMobileLayout));
 
     saveSupabaseConfig({
       url: finalSupabaseUrl,
@@ -343,7 +344,7 @@ Developer       : This app made by Nahata Software's
   const handleLoadSampleData = async () => {
     try {
       await seedDemoData();
-      localStorage.setItem('mohit_kirana_backup_loaded_v1', 'true');
+      safeStorage.setItem('mohit_kirana_backup_loaded_v1', 'true');
       setSaveMessage('Mohit Kirana store data (42 products, 4 parties, 9 bills) loaded successfully!');
       setTimeout(() => {
         window.location.reload();
