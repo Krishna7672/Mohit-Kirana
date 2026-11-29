@@ -282,7 +282,7 @@ export const Navigation: React.FC<Props> = ({
                   </div>
                   <div>
                     <h3 className="font-extrabold text-sm text-[#003820]">Mohit Kirana</h3>
-                    <p className="text-[11px] text-[#006c49] font-bold">Store ID: mohit7676</p>
+                    <p className="text-[11px] text-[#006c49] font-bold">Verified Store Outlet</p>
                   </div>
                 </div>
                 <button

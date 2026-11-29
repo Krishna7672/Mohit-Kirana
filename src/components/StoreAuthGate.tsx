@@ -38,8 +38,8 @@ export const clearAuthSession = () => {
 };
 
 export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
-  const [storeId, setStoreId] = useState('mohit7676');
-  const [password, setPassword] = useState('7602');
+  const [storeId, setStoreId] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberDevice, setRememberDevice] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -184,12 +184,10 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
                   type="text"
                   value={storeId}
                   onChange={(e) => setStoreId(e.target.value)}
-                  className="w-full bg-[#f2f3ff] border border-[#c0c9c0]/50 pl-10 pr-24 py-2.5 text-[#131b2e] font-semibold text-sm focus:outline-none focus:border-[#006c49] rounded-full"
+                  placeholder="Enter Store ID (दुकान आईडी दर्ज करें)"
+                  autoComplete="username"
+                  className="w-full bg-[#f2f3ff] border border-[#c0c9c0]/50 pl-10 pr-4 py-2.5 text-[#131b2e] font-semibold text-sm focus:outline-none focus:border-[#006c49] rounded-full"
                 />
-                <div className="absolute right-2.5 flex items-center gap-1 text-[11px] font-bold text-[#006c49] bg-[#dae2fd] px-2 py-1 rounded-full">
-                  <span className="material-symbols-outlined text-[13px] fill-icon">check_circle</span>
-                  LOCKED
-                </div>
               </div>
             </div>
 
@@ -199,7 +197,6 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
                   <span>Owner PIN / Password</span>
                   <span className="text-[#404942] font-normal">(पासवर्ड)</span>
                 </label>
-                <span className="text-xs text-[#006c49] font-bold">PIN: 7602</span>
               </div>
               <div className="relative flex items-center">
                 <div className="absolute left-3 text-[#707971] pointer-events-none flex items-center">
@@ -210,7 +207,8 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="Enter PIN / Password (पासवर्ड दर्ज करें)"
+                  autoComplete="current-password"
                   className="w-full bg-white border border-[#c0c9c0]/50 pl-10 pr-11 py-2.5 text-[#131b2e] font-bold text-sm tracking-widest placeholder:text-[#c0c9c0] focus:outline-none focus:ring-2 focus:ring-[#006c49] focus:border-transparent transition-all rounded-full"
                 />
                 <button
