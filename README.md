@@ -1,12 +1,33 @@
 # 🛒 Mohit Kirana - Smart Grocery POS & Store Management
 
-A complete, production-ready, local-first grocery shop management application built for **Mohit Kirana**.
+A complete, production-grade, local-first grocery shop POS and store management application built for **Mohit Kirana**.
 
-Designed specifically to operate **100% free of paid APIs, paid databases, commercial SMS gateways, and paid subscriptions**. All records persist reliably in the browser using IndexedDB via Dexie.js and operate seamlessly offline.
+Designed to run **100% free of paid APIs, commercial SMS gateways, and paid subscriptions**. All records persist reliably in the browser using IndexedDB via Dexie.js with seamless offline capability and optional multi-device cloud synchronization.
 
 ---
 
-## 🌟 Key Features
+## 🚀 Recent Updates & Enhancements (Kirana Flow 2.0)
+
+### 🎨 Modern UI & UX Redesign
+- **Kirana Flow Design System**: Clean, high-contrast emerald & mint theme with modern typography, smooth cards, and intuitive spacing tailored for busy retail environments.
+- **Mobile-First Card Stream**: POS billing, Inventory, and Udhar Khata views feature touch-friendly card streams and compact lists optimized for smartphones and tablets.
+- **Side Drawer Navigation**: Fast, accessible navigation drawer with verified store branding and instant switching between all 9 management modules.
+- **Visual Feedback & Badges**: Color-coded stock badges (In Stock, Low Stock, Out of Stock), payment indicators (Cash, UPI, Udhar), and VIP customer markers.
+
+### 🛡️ Security & Reliability Hardening
+- **Zero-Credential Frontend Exposure**: Authentication fields utilize masked, blank inputs with no sensitive credentials pre-filled or displayed in the client bundle.
+- **Strict HTTP Security Headers**: Production deployment configured with hardened headers including `X-Frame-Options` (anti-clickjacking), `X-Content-Type-Options` (anti-sniffing), `Referrer-Policy`, and modern `Permissions-Policy`.
+- **SQL Injection Immune**: Built with parameterized API queries and client-side NoSQL IndexedDB, completely mitigating classical SQL injection attack vectors.
+- **Fail-Safe Storage Layer**: Cross-browser storage wrapper with automatic in-memory fallback, preventing crashes in incognito, private browsing, or restrictive browser settings.
+
+### ⚡ Performance & Cloud Sync
+- **Optimized Bundle Splitting**: Code-split chunks for scanner, charts, database, and UI libraries for sub-second page loads on 4G/5G mobile connections.
+- **Multi-Device Live Sync**: Optional bidirectional cloud sync powered by Supabase to keep sales, inventory, and customer Udhar balances aligned across multiple devices.
+- **Enhanced Camera Barcode Scanner**: Fast barcode scanner with live camera switching, flashlight toggle, and clean scanning frame animations.
+
+---
+
+## 🌟 Core Features
 
 ### 1. ⚡ Fast POS Billing
 - Instant product search by name, category, brand, SKU or barcode.
@@ -16,12 +37,12 @@ Designed specifically to operate **100% free of paid APIs, paid databases, comme
 - **Repeat Previous Bill**: 1-click repurchase feature that repopulates the customer's prior basket after verifying live stock and latest prices.
 - **Loyalty Program Redemption**: 1-click redemption of customer loyalty points directly against the bill total.
 - Payment methods: **Cash** (with automated change calculation), **UPI/QR**, **Split Payment**, or **Udhar (Credit)**.
-- **Atomic Stock Deduction**: inventory is deducted exactly once per transaction with full audit trail logging.
+- **Atomic Stock Deduction**: inventory is deducted automatically per transaction with full audit trail logging.
 
 ### 2. 🧾 Receipts, Thermal Printing & Free Sharing
 - **Thermal Slip format**: configured for 58mm & 80mm POS receipt printers.
 - **A4 Tax Invoice format**: formal cash memo with GSTIN, itemized breakdown and terms.
-- **Free WhatsApp Sharing**: pre-fills a clean itemized receipt message and opens WhatsApp Web or the WhatsApp mobile app via official `https://wa.me/{phone}?text=...` click-to-chat links with zero gateway fees.
+- **Free WhatsApp Sharing**: pre-fills a clean itemized receipt message and opens WhatsApp via official `https://wa.me/{phone}?text=...` links with zero gateway fees.
 - **Free SMS Sharing**: triggers native device SMS composer (`sms:{phone}?body=...`) with 1-click copy fallback.
 
 ### 3. 📦 Inventory & Stock Management
@@ -42,7 +63,7 @@ Designed specifically to operate **100% free of paid APIs, paid databases, comme
   - *Loyal VIP* (≥5 completed purchases)
   - *Inactive Customers* (no purchases in 30, 60, or 90 days)
 - Customer Profile: complete purchase history (every previous invoice, itemized breakdown, and date).
-- **Udhar Repayment**: record partial or full repayments directly in the profile. Repayments are logged separately to prevent accidental double-counting as sales revenue.
+- **Udhar Repayment**: record partial or full repayments directly in the profile without double-counting revenue.
 - WhatsApp & SMS payment reminders with customer balance and UPI ID.
 
 ### 5. 📖 Dedicated Udhar Khata (Credit Ledger)
@@ -58,18 +79,18 @@ Designed specifically to operate **100% free of paid APIs, paid databases, comme
 - Track supplier payment status (Fully Paid, Partially Paid, Pending Supplier Credit).
 
 ### 7. 📊 Reports & Financial Analytics
-- **Sales vs Profit Clarity**: clear distinction between Gross Sales Revenue and Net Gross Profit (Sales Revenue minus Cost of Goods Sold).
+- **Sales vs Profit Clarity**: clear distinction between Gross Sales Revenue and Net Gross Profit.
 - Time filters: Today, This Week, This Month, All Time.
 - Category-wise sales breakdown with interactive Pie Chart.
 - Product-wise performance ranking (Units sold, revenue, profit contribution).
 - Payment collection mode distribution (Cash, UPI, Split, Udhar).
-- **Controlled Refunds & Restock**: cancel or refund an invoice with automatic inventory replenishment, loyalty points reversal, and audit logging.
+- **Controlled Refunds & Restock**: cancel or refund an invoice with automatic inventory replenishment and audit logging.
 
-### 8. 🔒 Security & Offline Data Safety
-- **100% Offline-First**: all data is stored inside browser IndexedDB via Dexie.js.
-- **Complete JSON Backup**: 1-click download of all store tables into a single portable `.json` file.
-- **Validated JSON Restore**: restore with validation and warning dialog to avoid accidental data loss.
-- **Owner PIN Screen Lock**: optional 4-digit counter lock to prevent unauthorized access at the billing counter.
+### 8. 🔒 Security & Data Safety
+- **100% Offline-First**: all data is stored locally in browser IndexedDB via Dexie.js.
+- **Complete JSON Backup**: 1-click download of all store tables into a single portable `.json` backup file.
+- **Validated JSON Restore**: restore with data validation and safety checks to avoid accidental data loss.
+- **Multi-Device Cloud Sync**: optional cloud synchronization to keep secondary phones and registers backed up.
 
 ---
 
@@ -79,7 +100,7 @@ Designed specifically to operate **100% free of paid APIs, paid databases, comme
 | :--- | :--- | :--- |
 | **React 19 + TypeScript** | Frontend UI & type safety | Free / Open Source |
 | **Vite 8** | High-performance build tool & dev server | Free / Open Source |
-| **Tailwind CSS 3** | Grocery green design system & dark mode | Free / Open Source |
+| **Tailwind CSS 3** | Modern responsive grocery design system | Free / Open Source |
 | **Dexie.js 4** | IndexedDB local storage & transactions | Free / Open Source |
 | **Lucide React** | Modern icons | Free / Open Source |
 | **Recharts** | Analytics & financial trend charts | Free / Open Source |
@@ -128,82 +149,29 @@ npm run preview
 
 ---
 
-## 🌐 Free Deployment Guide
+## 📱 Mobile & PWA Installation
 
-Because **Mohit Kirana** is a 100% client-side, local-first application, it can be hosted on any eligible free static hosting provider without needing a backend server or paid database.
+### Instant 1-Click PWA App (Android / iOS / Windows / Mac)
+1. Open your hosted store URL in **Google Chrome** (or Safari on iOS).
+2. Tap the **"Install App"** banner at the top, or open browser menu (⋮) -> **"Install app"** / **"Add to Home screen"**.
+3. The app installs directly on your home screen or desktop with full offline access and camera barcode scanning.
 
-### Option A: Vercel (Free Tier)
-1. Push this repository to GitHub.
-2. Sign in to [Vercel](https://vercel.com/) with GitHub.
-3. Click **Add New Project** and select `mohit-kirana`.
-4. Framework Preset will auto-detect as **Vite**.
-5. Click **Deploy**. Your app will be live with free SSL.
-
-### Option B: Netlify (Free Tier)
-1. Drag and drop the `dist` folder directly onto [Netlify Drop](https://app.netlify.com/drop), or connect your GitHub repository.
-2. Build command: `npm run build`
-3. Publish directory: `dist`
-4. Click **Deploy Site**.
-
-### Option C: GitHub Pages (Free)
-1. In `vite.config.ts`, set `base: '/<repo-name>/'`.
-2. Run `npm run build`.
-3. Deploy the `dist` folder to the `gh-pages` branch using GitHub Actions.
+### Native Android Project (Capacitor)
+The repository includes Capacitor Android integration under the `android/` directory:
+```bash
+npm run android:build
+npm run android:open
+```
 
 ---
 
----
+## 💾 Data Backup Best Practices
 
-## 📱 Android App (Native APK & PWA)
-
-You have **two complete ways** to run Mohit Kirana on Android:
-
-### Method 1: Native Android App (Capacitor + Android Studio)
-The repository now includes a full native Android project under the `android/` directory!
-
-1. **Sync latest changes to Android:**
-   ```bash
-   npm run android:build
-   ```
-2. **Open in Android Studio:**
-   ```bash
-   npm run android:open
-   ```
-   *(Or simply open the `android/` folder in Android Studio)*
-3. **Build APK in Android Studio:**
-   - Go to **Build** -> **Build Bundle(s) / APK(s)** -> **Build APK(s)**.
-   - The generated `app-debug.apk` can be transferred directly to any Android smartphone or tablet via USB/WhatsApp/Drive!
-4. **Direct Phone Testing:** Connect your Android phone with USB Debugging enabled and press the green **Run (▶)** button in Android Studio.
-
-### Method 2: Automated Cloud APK Build via GitHub Actions (Zero Local Setup)
-A workflow has been configured in `.github/workflows/build-apk.yml`:
-1. Push this project to your GitHub repository.
-2. Go to the **Actions** tab on GitHub -> click **Build Android APK** -> **Run workflow**.
-3. Once completed in ~2 minutes, click on the workflow run to download `Mohit-Kirana-Android-APK` (`app-debug.apk`) directly to your phone.
-
-### Method 3: Instant 1-Click PWA App (No APK download required)
-1. Open your hosted store URL (or local Wi-Fi IP e.g. `http://192.168.31.130:5173/`) in **Google Chrome** on your Android phone.
-2. Tap the **"Install App"** banner at the top, or tap the three dots (⋮) menu -> **"Install app"** / **"Add to Home screen"**.
-3. The app installs directly onto your phone's app launcher with full offline database and camera barcode scanner capabilities.
-
----
-
-## 💻 Installing on Desktop (Windows / Mac)
-1. Open the website in Google Chrome or Microsoft Edge.
-2. Click the **Install** icon on the right side of the URL address bar.
-3. Launch Mohit Kirana directly from your Start Menu, Dock, or Desktop shortcut.
-
----
-
-## 💾 Data Backup & Device Independence Note
-
-> [!IMPORTANT]
-> Because Mohit Kirana does not use paid cloud databases, your data is stored locally in the current browser's IndexedDB.
-> - Data does not automatically synchronize between separate physical devices.
-> - **Best Practice:** Go to **Settings -> Download Full Backup (JSON)** at the end of every business day.
-> - If you ever switch computers or phones, simply open Settings on the new device and click **Restore from Backup File** to immediately load your entire shop database.
+> [!TIP]
+> - Go to **Settings -> Download Full Backup (JSON)** at the end of each business week for a safe offline backup.
+> - When switching to a new computer or phone, simply go to Settings and click **Restore from Backup File** to load your database immediately.
 
 ---
 
 ## 📄 License
-This application is open-source and free for retail grocery store operations. Built with pride for **Mohit Kirana**.
+This application is built for retail grocery store operations. Dedicated to **Mohit Kirana**.
