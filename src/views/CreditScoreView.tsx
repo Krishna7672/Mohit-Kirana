@@ -360,7 +360,7 @@ export const CreditScoreView: React.FC<Props> = ({
     const phoneClean = cs.customer.phone.replace(/[^0-9]/g, '');
     const phoneWithCode = phoneClean.length === 10 ? `91${phoneClean}` : phoneClean;
     const url = `https://api.whatsapp.com/send?phone=${phoneWithCode}&text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   return (

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Lock, Store, Delete, ArrowRight } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Lock, Delete, ArrowRight } from 'lucide-react';
 
 interface Props {
   isLocked: boolean;
@@ -15,38 +15,96 @@ export const PinLockModal: React.FC<Props> = ({
   onUnlock,
 }) => {
   const [pinInput, setPinInput] = useState('');
-  const [errorMsg, setErrorMsg] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockedUntil, setLockedUntil] = useState<number>(0);
+
+  useEffect(() => {
+    if (!isLocked) {
+      setPinInput('');
+      setErrorMsg(null);
+      setFailedAttempts(0);
+      setLockedUntil(0);
+    }
+  }, [isLocked]);
+
+  const recordFailedAttempt = useCallback(() => {
+    const nextAttempts = failedAttempts + 1;
+    setFailedAttempts(nextAttempts);
+    if (nextAttempts >= 5) {
+      setLockedUntil(Date.now() + 15000);
+      setErrorMsg('Too many wrong PIN attempts. Wait 15 seconds.');
+    } else {
+      setErrorMsg('Incorrect PIN. Please try again.');
+    }
+    setPinInput('');
+  }, [failedAttempts]);
+
+  const handleDigit = useCallback((digit: string) => {
+    if (lockedUntil > Date.now()) {
+      const secs = Math.ceil((lockedUntil - Date.now()) / 1000);
+      setErrorMsg(`Too many wrong PIN attempts. Wait ${secs}s.`);
+      return;
+    }
+    setErrorMsg(null);
+    setPinInput((prev) => {
+      if (prev.length >= 6) return prev;
+      const next = prev + digit;
+      if (next === correctPin) {
+        setTimeout(() => {
+          setPinInput('');
+          setFailedAttempts(0);
+          setLockedUntil(0);
+          onUnlock();
+        }, 0);
+        return '';
+      }
+      if (next.length >= correctPin.length) {
+        setTimeout(() => recordFailedAttempt(), 120);
+      }
+      return next;
+    });
+  }, [correctPin, lockedUntil, onUnlock, recordFailedAttempt]);
+
+  const handleDelete = useCallback(() => {
+    setPinInput((prev) => prev.slice(0, -1));
+    setErrorMsg(null);
+  }, []);
+
+  const handleManualSubmit = useCallback((e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (lockedUntil > Date.now()) {
+      const secs = Math.ceil((lockedUntil - Date.now()) / 1000);
+      setErrorMsg(`Too many wrong PIN attempts. Wait ${secs}s.`);
+      return;
+    }
+    if (pinInput === correctPin) {
+      setPinInput('');
+      setErrorMsg(null);
+      setFailedAttempts(0);
+      setLockedUntil(0);
+      onUnlock();
+    } else {
+      recordFailedAttempt();
+    }
+  }, [correctPin, lockedUntil, onUnlock, pinInput, recordFailedAttempt]);
+
+  useEffect(() => {
+    if (!isLocked) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (/^[0-9]$/.test(e.key)) {
+        handleDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        handleDelete();
+      } else if (e.key === 'Enter') {
+        handleManualSubmit();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isLocked, handleDigit, handleDelete, handleManualSubmit]);
 
   if (!isLocked) return null;
-
-  const handleDigit = (digit: string) => {
-    if (pinInput.length < 6) {
-      const next = pinInput + digit;
-      setPinInput(next);
-      setErrorMsg(false);
-      if (next === correctPin) {
-        onUnlock();
-        setPinInput('');
-      } else if (next.length >= correctPin.length) {
-        setErrorMsg(true);
-      }
-    }
-  };
-
-  const handleDelete = () => {
-    setPinInput((prev) => prev.slice(0, -1));
-    setErrorMsg(false);
-  };
-
-  const handleManualSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (pinInput === correctPin) {
-      onUnlock();
-      setPinInput('');
-    } else {
-      setErrorMsg(true);
-    }
-  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-4">
@@ -76,7 +134,7 @@ export const PinLockModal: React.FC<Props> = ({
 
         {errorMsg && (
           <p className="text-xs text-red-600 font-bold mb-4 animate-bounce">
-            Incorrect PIN. Please try again.
+            {errorMsg}
           </p>
         )}
 

@@ -111,7 +111,7 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
     }
 
     const now = new Date().toISOString();
-    const newBal = repayingCustomer.outstandingUdhar - amt;
+    const newBal = Math.max(0, Math.round((repayingCustomer.outstandingUdhar - amt) * 100) / 100);
 
     await db.transaction('rw', [db.customers, db.udharLedger], async () => {
       // 1. Update customer balance
@@ -282,7 +282,7 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
                         <button
                           onClick={() => {
                             const msg = buildUdharReminderMessage(c, settings);
-                            window.open(getWhatsAppClickUrl(c.phone, msg), '_blank');
+                            window.open(getWhatsAppClickUrl(c.phone, msg), '_blank', 'noopener,noreferrer');
                           }}
                           className="px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-full font-bold flex items-center gap-1 hover:bg-emerald-100 transition-colors cursor-pointer text-[10px]"
                           title="Send WhatsApp Reminder"
@@ -459,7 +459,7 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
                   <button
                     onClick={() => {
                       const msg = buildUdharReminderMessage(activeCustomer, settings);
-                      window.open(getWhatsAppClickUrl(activeCustomer.phone, msg), '_blank');
+                      window.open(getWhatsAppClickUrl(activeCustomer.phone, msg), '_blank', 'noopener,noreferrer');
                     }}
                     className="flex items-center gap-1 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm"
                   >

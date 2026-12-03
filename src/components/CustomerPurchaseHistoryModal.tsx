@@ -59,7 +59,7 @@ export const CustomerPurchaseHistoryModal: React.FC<Props> = ({
   const handleSendWhatsApp = () => {
     const msg = buildCustomerPurchaseHistoryMessage(customer, customerInvoices, settings);
     const url = getWhatsAppClickUrl(customer.phone, msg);
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleSendSMS = () => {

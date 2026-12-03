@@ -390,7 +390,7 @@ export const POSBillingView: React.FC<Props> = ({
       return;
     }
 
-    const prevAmt = parseFloat(newCustPreviousUdhar) || 0;
+    const prevAmt = Math.max(0, Math.round((parseFloat(newCustPreviousUdhar) || 0) * 100) / 100);
     const newCust: Omit<Customer, 'id'> = {
       name: newCustName.trim(),
       phone: cleanPhone,
@@ -437,10 +437,11 @@ export const POSBillingView: React.FC<Props> = ({
 
   // Calculations
   const subtotal = useMemo(() => {
-    return cart.reduce((sum, item) => sum + item.total, 0);
+    return Math.round(cart.reduce((sum, item) => sum + item.total, 0) * 100) / 100;
   }, [cart]);
 
-  const grandTotal = Math.max(0, subtotal - overallDiscount);
+  const safeDiscount = Math.max(0, Math.min(Number(overallDiscount) || 0, subtotal));
+  const grandTotal = Math.max(0, Math.round((subtotal - safeDiscount) * 100) / 100);
 
   const totalItemCount = useMemo(() => {
     return cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -463,8 +464,11 @@ export const POSBillingView: React.FC<Props> = ({
     }
     if (paymentMethod === 'split') {
       const splitPaid = parseFloat(splitPaidAmount) || 0;
-      const safePaid = Math.min(splitPaid, grandTotal);
-      return { paidAmount: safePaid, udharAmount: grandTotal - safePaid };
+      const safePaid = Math.max(0, Math.min(splitPaid, grandTotal));
+      return {
+        paidAmount: Math.round(safePaid * 100) / 100,
+        udharAmount: Math.max(0, Math.round((grandTotal - safePaid) * 100) / 100),
+      };
     }
     return { paidAmount: grandTotal, udharAmount: 0 };
   }, [paymentMethod, grandTotal, splitPaidAmount]);
@@ -477,19 +481,19 @@ export const POSBillingView: React.FC<Props> = ({
   }, [paymentMethod, cashTendered, grandTotal]);
 
   // COMPLETE CHECKOUT TRANSACTION
-  const handleCheckout = async () => {
+  const handleCheckout = async (): Promise<Invoice | null> => {
     if (cart.length === 0) {
       alert('Cart is empty. Add grocery items before checkout.');
-      return;
+      return null;
     }
 
     if (udharAmount > 0 && !selectedCustomer) {
       alert('Credit (Udhar) sale requires selecting or adding a customer to record to their khata.');
       setIsCustomerModalOpen(true);
-      return;
+      return null;
     }
 
-    if (isProcessingCheckout) return;
+    if (isProcessingCheckout) return null;
 
     try {
       setIsProcessingCheckout(true);
@@ -554,7 +558,7 @@ export const POSBillingView: React.FC<Props> = ({
             isCustomPrice: c.isCustomPrice,
           })),
           subtotal,
-          discountAmount: overallDiscount,
+          discountAmount: safeDiscount,
           totalAmount: grandTotal,
           costAmount: totalCost,
           profit: estimatedProfit,
@@ -600,8 +604,8 @@ export const POSBillingView: React.FC<Props> = ({
           const freshCust = await db.customers.get(selectedCustomer.id);
           if (freshCust) {
             const newCount = freshCust.purchaseCount + 1;
-            const newTotalSpend = freshCust.totalSpending + grandTotal;
-            const newUdhar = freshCust.outstandingUdhar + udharAmount;
+            const newTotalSpend = Math.round((freshCust.totalSpending + grandTotal) * 100) / 100;
+            const newUdhar = Math.round((freshCust.outstandingUdhar + udharAmount) * 100) / 100;
 
             await db.customers.update(freshCust.id!, {
               purchaseCount: newCount,
@@ -659,9 +663,11 @@ export const POSBillingView: React.FC<Props> = ({
       if (createdInvoice) {
         onOpenReceipt(createdInvoice);
       }
+      return createdInvoice;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unknown checkout error';
       alert(`Error during checkout: ${msg}`);
+      return null;
     } finally {
       setIsProcessingCheckout(false);
     }
@@ -1367,7 +1373,7 @@ export const POSBillingView: React.FC<Props> = ({
                   max={subtotal}
                   value={overallDiscount || ''}
                   placeholder="0"
-                  onChange={(e) => setOverallDiscount(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setOverallDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
                   className="w-20 px-2 py-0.5 text-right border border-slate-300 dark:border-slate-600 rounded text-xs bg-white dark:bg-slate-800 font-bold"
                 />
               </div>
@@ -1572,11 +1578,11 @@ export const POSBillingView: React.FC<Props> = ({
                   type="button"
                   onClick={async () => {
                     const phone = selectedCustomer?.phone || '';
-                    await handleCheckout();
-                    if (phone) {
+                    const savedInvoice = await handleCheckout();
+                    if (savedInvoice && phone) {
                       const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-                      const msg = `*MOHIT KIRANA STORE*\nInvoice Total: ₹${grandTotal}\nItems: ${cart.map((c) => `${c.product.name} (${c.subUnitLabel || c.quantity})`).join(', ')}\nThank you for shopping with us!`;
-                      window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+                      const msg = `*MOHIT KIRANA STORE*\nBill No: ${savedInvoice.invoiceNumber}\nInvoice Total: ₹${savedInvoice.totalAmount}\nItems: ${savedInvoice.items.map((c) => `${c.name} (${c.subUnitLabel || c.quantity})`).join(', ')}\nThank you for shopping with us!`;
+                      window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
                     }
                   }}
                   disabled={isProcessingCheckout || cart.length === 0}

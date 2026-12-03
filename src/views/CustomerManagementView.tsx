@@ -178,7 +178,7 @@ export const CustomerManagementView: React.FC<Props> = ({
     }
 
     const now = new Date().toISOString();
-    const newUdhar = parseFloat(formPreviousUdhar) || 0;
+    const newUdhar = Math.max(0, Math.round((parseFloat(formPreviousUdhar) || 0) * 100) / 100);
 
     if (editingCustomer && editingCustomer.id) {
       const oldUdhar = editingCustomer.outstandingUdhar || 0;
@@ -280,7 +280,7 @@ export const CustomerManagementView: React.FC<Props> = ({
     }
 
     const now = new Date().toISOString();
-    const newBalance = selectedProfileCustomer.outstandingUdhar - amount;
+    const newBalance = Math.max(0, Math.round((selectedProfileCustomer.outstandingUdhar - amount) * 100) / 100);
 
     await db.transaction('rw', [db.customers, db.udharLedger], async () => {
       // 1. Update customer balance
@@ -328,7 +328,7 @@ export const CustomerManagementView: React.FC<Props> = ({
   const handleSendReminderWhatsApp = (c: Customer) => {
     const msg = buildUdharReminderMessage(c, settings);
     const url = getWhatsAppClickUrl(c.phone, msg);
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleSendReminderSMS = (c: Customer) => {

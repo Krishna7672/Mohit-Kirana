@@ -52,7 +52,7 @@ export const ReceiptModal: React.FC<Props> = ({
       return;
     }
     const url = getWhatsAppClickUrl(targetPhone, receiptMessage);
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleSmsShare = () => {

@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
-import { db, SAMPLE_PRODUCTS, SAMPLE_CUSTOMERS, exportDatabaseBackup } from './index';
+import { db, SAMPLE_PRODUCTS, SAMPLE_CUSTOMERS } from './index';
 import { safeStorage } from '../utils/storage';
 import type {
   Product,
@@ -140,6 +140,12 @@ function isDemoCustomer(c: Customer): boolean {
   return Boolean(c.phone && demoPhonesSet.has(c.phone.trim()));
 }
 
+function safeTime(val?: string | number | null): number {
+  if (!val) return 0;
+  const t = new Date(val).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
+
 // Concurrency lock for sync
 let isSyncInProgress = false;
 
@@ -210,8 +216,8 @@ export async function syncBidirectional(): Promise<{
       client.from('store_settings').select('*').limit(10),
     ]);
 
-    if (prodErr || custErr || invErr) {
-      const err = prodErr || custErr || invErr;
+    if (prodErr || custErr || invErr || udharErr || movErr || suppErr || purErr || setErr) {
+      const err = prodErr || custErr || invErr || udharErr || movErr || suppErr || purErr || setErr;
       throw new Error(`Cloud query error: ${err?.message}`);
     }
 
@@ -258,14 +264,14 @@ export async function syncBidirectional(): Promise<{
         const cloudUdhar = cRow.outstanding_udhar !== null && cRow.outstanding_udhar !== undefined
           ? Number(cRow.outstanding_udhar)
           : Number(cRow.data?.outstandingUdhar ?? 0);
-        const cloudUpdatedTime = new Date(cRow.updated_at || cRow.data?.updatedAt || 0).getTime();
+        const cloudUpdatedTime = safeTime(cRow.updated_at || cRow.data?.updatedAt);
 
         // Match local by ID first, then by Phone (Dexie unique constraint &phone)
         const localMatch = localCustMapById.get(cloudId) || (cloudPhone ? localCustMapByPhone.get(cloudPhone) : undefined);
 
         if (localMatch) {
           if (localMatch.id) processedCustLocalIds.add(localMatch.id);
-          const localUpdatedTime = new Date(localMatch.updatedAt || localMatch.registrationDate || 0).getTime();
+          const localUpdatedTime = safeTime(localMatch.updatedAt || localMatch.registrationDate);
 
           const hasIdMismatch = localMatch.id !== cloudId;
 
@@ -372,13 +378,13 @@ export async function syncBidirectional(): Promise<{
           ? Number(pRow.selling_price)
           : Number(pRow.data?.sellingPrice ?? 0);
         const cloudBarcode = (pRow.barcode || pRow.data?.barcode || '').trim();
-        const cloudUpdatedTime = new Date(pRow.updated_at || pRow.data?.updatedAt || 0).getTime();
+        const cloudUpdatedTime = safeTime(pRow.updated_at || pRow.data?.updatedAt);
 
         const localMatch = localProdMapById.get(cloudId) || (cloudBarcode ? localProdMapByBarcode.get(cloudBarcode) : undefined);
 
         if (localMatch) {
           if (localMatch.id) processedProdLocalIds.add(localMatch.id);
-          const localUpdatedTime = new Date(localMatch.updatedAt || localMatch.createdAt || 0).getTime();
+          const localUpdatedTime = safeTime(localMatch.updatedAt || localMatch.createdAt);
 
           const hasIdMismatch = localMatch.id !== cloudId;
 

@@ -37,6 +37,29 @@ export function formatDateTime(dateStr: string | Date | undefined): string {
   }).format(d);
 }
 
+/**
+ * Returns local calendar date key (YYYY-MM-DD) so Indian Midnight–05:30 AM IST
+ * bills are never misgrouped under the previous UTC calendar date.
+ */
+export function getLocalDateKey(dateInput?: string | Date): string {
+  if (!dateInput) return '';
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (isNaN(d.getTime())) return '';
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function getLocalYearMonthKey(dateInput?: string | Date): string {
+  if (!dateInput) return '';
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (isNaN(d.getTime())) return '';
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+}
+
 export function generateInvoiceNumber(): string {
   const now = new Date();
   const year = now.getFullYear();

@@ -47,7 +47,7 @@ export const RepaymentReceiptModal: React.FC<Props> = ({
       return;
     }
     const url = getWhatsAppClickUrl(targetPhone, repaymentMessage);
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleSms = () => {

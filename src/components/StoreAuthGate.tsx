@@ -10,6 +10,72 @@ interface Props {
 const AUTH_PAIR_HASH = 'a12d8965d3d9e958e6a20534adf99b9e2333ba52bf91bc8b4ab0412c8a09ca8b';
 export const AUTH_STORAGE_KEY = 'mohit_kirana_auth_session';
 
+// Pure-JS SHA-256 fallback when WebCrypto subtle is unavailable (e.g. local HTTP LAN access)
+function sha256Fallback(ascii: string): string {
+  const rightRotate = (value: number, amount: number) => (value >>> amount) | (value << (32 - amount));
+  const mathPow = Math.pow;
+  const maxWord = mathPow(2, 32);
+  let result = '';
+  const words: number[] = [];
+  const utf8 = unescape(encodeURIComponent(ascii));
+  const asciiBitLength = utf8.length * 8;
+  const hash: number[] = [];
+  const k: number[] = [];
+  let primeCounter = 0;
+  const isComposite: Record<number, boolean> = {};
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (let i = 0; i < 313; i += candidate) isComposite[i] = true;
+      hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+      k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+  const padded = utf8 + '\x80';
+  const paddingZeroes = (64 - ((padded.length + 8) % 64)) % 64;
+  const full = padded + '\x00'.repeat(paddingZeroes);
+  for (let i = 0; i < full.length; i += 4) {
+    words.push(
+      (full.charCodeAt(i) << 24) |
+      (full.charCodeAt(i + 1) << 16) |
+      (full.charCodeAt(i + 2) << 8) |
+      full.charCodeAt(i + 3)
+    );
+  }
+  words.push((asciiBitLength / maxWord) | 0);
+  words.push(asciiBitLength | 0);
+  for (let j = 0; j < words.length; ) {
+    const w = words.slice(j, (j += 16));
+    const oldHash = hash.slice(0);
+    for (let i = 0; i < 64; i++) {
+      if (i >= 16) {
+        const w15 = w[i - 15], w2 = w[i - 2];
+        const s0 = rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3);
+        const s1 = rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      const a = hash[0], b = hash[1], c = hash[2];
+      const e = hash[4], f = hash[5], g = hash[6], h = hash[7];
+      const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + k[i] + w[i]) | 0;
+      const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) | 0;
+      hash.unshift((temp1 + temp2) | 0);
+      hash.pop();
+      hash[4] = (hash[4] + temp1) | 0;
+    }
+    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+  }
+  for (let i = 0; i < 8; i++) {
+    for (let j = 3; j + 1; j--) {
+      const b = (hash[i] >> (j * 8)) & 255;
+      result += (b < 16 ? '0' : '') + b.toString(16);
+    }
+  }
+  return result;
+}
+
 async function computeSha256(message: string): Promise<string> {
   if (typeof window !== 'undefined' && window.crypto && window.crypto.subtle) {
     const msgBuffer = new TextEncoder().encode(message);
@@ -17,7 +83,7 @@ async function computeSha256(message: string): Promise<string> {
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
   }
-  return '';
+  return sha256Fallback(message);
 }
 
 export const checkIsAuthenticated = (): boolean => {
@@ -44,10 +110,17 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
   const [rememberDevice, setRememberDevice] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockedUntil, setLockedUntil] = useState(0);
   const [showContactModal, setShowContactModal] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (lockedUntil > Date.now()) {
+      const secs = Math.ceil((lockedUntil - Date.now()) / 1000);
+      setError(`Too many failed attempts. Please wait ${secs} seconds.`);
+      return;
+    }
     setError(null);
     setIsVerifying(true);
 
@@ -61,17 +134,13 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
         return;
       }
 
-      // Compute cryptographic hash
+      // Compute cryptographic SHA-256 hash (with pure-JS fallback for HTTP LAN)
       const computedHash = await computeSha256(`${normalizedId}:${normalizedPass}`);
-      // Fallback verification using obfuscated char codes for legacy browser compatibility
-      const fallbackPass = String.fromCharCode(55, 54, 48, 50); // '7602'
-      const fallbackId = 'mohit7676';
-
-      const isValid =
-        computedHash === AUTH_PAIR_HASH ||
-        (normalizedId === fallbackId && normalizedPass === fallbackPass);
+      const isValid = computedHash === AUTH_PAIR_HASH;
 
       if (isValid) {
+        setFailedAttempts(0);
+        setLockedUntil(0);
         if (rememberDevice) {
           const sessionData = JSON.stringify({
             token: AUTH_PAIR_HASH,
@@ -85,7 +154,14 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
         }
         onSuccess();
       } else {
-        setError('Invalid Store ID or Password. Access denied.');
+        const nextAttempts = failedAttempts + 1;
+        setFailedAttempts(nextAttempts);
+        if (nextAttempts >= 5) {
+          setLockedUntil(Date.now() + 15000);
+          setError('Too many failed attempts. Locked for 15 seconds.');
+        } else {
+          setError('Invalid Store ID or Password. Access denied.');
+        }
       }
     } catch {
       setError('Authentication failed. Please try again.');

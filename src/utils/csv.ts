@@ -1,12 +1,31 @@
 import Papa from 'papaparse';
 import type { Product, Customer, Invoice } from '../types';
 
+const FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/;
+const ALLOWED_CSV_UNITS = new Set([
+  'kg', 'g', 'litre', 'ml', 'packet', 'piece', 'dozen', 'box', 'bottle', 'carton', 'pack4', 'patti'
+]);
+
+function sanitizeCSVCell(value: unknown): unknown {
+  if (typeof value === 'string' && FORMULA_TRIGGER_RE.test(value)) {
+    return `'${value}`;
+  }
+  return value;
+}
+
 export function exportToCSV<T extends Record<string, unknown>>(data: T[], filename: string) {
   if (!data || data.length === 0) {
     alert('No data available to export.');
     return;
   }
-  const csv = Papa.unparse(data);
+  const safeData = data.map((row) => {
+    const sanitizedRow: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(row)) {
+      sanitizedRow[k] = sanitizeCSVCell(v);
+    }
+    return sanitizedRow;
+  });
+  const csv = Papa.unparse(safeData);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -110,7 +129,7 @@ export function parseProductsCSV(
           brand: brand.trim(),
           sku: sku.trim(),
           barcode: barcode.trim(),
-          unit: ['kg', 'g', 'litre', 'ml', 'packet', 'piece', 'dozen'].includes(unit) ? unit : 'packet',
+          unit: (ALLOWED_CSV_UNITS.has(unit) ? unit : 'packet') as Product['unit'],
           purchasePrice: Math.max(0, purchasePrice),
           sellingPrice: Math.max(0, sellingPrice),
           stockQuantity: Math.max(0, stockQuantity),

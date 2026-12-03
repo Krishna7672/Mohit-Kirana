@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import { triggerBackgroundCloudSync } from '../db/supabaseSync';
 import type { Invoice, StoreSettings } from '../types';
-import { formatINR, formatDate, formatDateTime } from '../utils/formatters';
+import { formatINR, formatDate, formatDateTime, getLocalDateKey } from '../utils/formatters';
 import { exportInvoicesCSV } from '../utils/csv';
 import {
   BarChart3,
@@ -58,11 +58,11 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
   // Filtered invoices based on date range
   const filteredInvoices = useMemo(() => {
     const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
+    const todayStr = getLocalDateKey(now);
 
     return invoices.filter((inv) => {
       if (dateFilter === 'today') {
-        return inv.date.slice(0, 10) === todayStr;
+        return getLocalDateKey(inv.date) === todayStr;
       }
       if (dateFilter === 'week') {
         const weekAgo = new Date();
@@ -171,7 +171,7 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
         for (const item of refundingInvoice.items) {
           const prod = await db.products.get(item.productId);
           if (prod) {
-            const restoredQty = prod.stockQuantity + item.quantity;
+            const restoredQty = Math.round((prod.stockQuantity + item.quantity) * 1000) / 1000;
             await db.products.update(prod.id!, {
               stockQuantity: restoredQty,
               updatedAt: now,
@@ -195,8 +195,8 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
           const cust = await db.customers.get(refundingInvoice.customerId);
           if (cust) {
             const newCount = Math.max(0, cust.purchaseCount - 1);
-            const newSpend = Math.max(0, cust.totalSpending - refundingInvoice.totalAmount);
-            const newUdhar = Math.max(0, cust.outstandingUdhar - refundingInvoice.udharAmount);
+            const newSpend = Math.max(0, Math.round((cust.totalSpending - refundingInvoice.totalAmount) * 100) / 100);
+            const newUdhar = Math.max(0, Math.round((cust.outstandingUdhar - refundingInvoice.udharAmount) * 100) / 100);
 
             await db.customers.update(cust.id!, {
               purchaseCount: newCount,

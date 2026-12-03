@@ -628,11 +628,21 @@ export async function exportDatabaseBackup(): Promise<string> {
 export async function importDatabaseBackup(jsonString: string): Promise<{ success: boolean; message: string }> {
   try {
     const parsed = JSON.parse(jsonString);
-    if (!parsed || !parsed.data) {
-      throw new Error('Invalid backup file structure: missing data root.');
+    if (!parsed || typeof parsed.data !== 'object' || parsed.data === null || Array.isArray(parsed.data)) {
+      throw new Error('Invalid backup file structure: missing data object.');
     }
 
     const { data } = parsed;
+    const tableKeys = ['products', 'customers', 'invoices', 'udharLedger', 'stockMovements', 'suppliers', 'purchases', 'storeSettings'] as const;
+    const hasKnownTable = tableKeys.some((k) => Array.isArray(data[k]));
+    if (!hasKnownTable) {
+      throw new Error('Invalid backup file: no valid store tables found.');
+    }
+    for (const k of tableKeys) {
+      if (data[k] !== undefined && !Array.isArray(data[k])) {
+        throw new Error(`Invalid backup file: "${k}" must be a list.`);
+      }
+    }
 
     // Preserve existing local cloud & API credentials if backup file does not contain them
     const existingSettings = await db.storeSettings.get('main');

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import type { Invoice, StoreSettings } from '../types';
-import { formatINR, formatDateTime, formatDate } from '../utils/formatters';
+import { formatINR, formatDateTime, formatDate, getLocalDateKey, getLocalYearMonthKey } from '../utils/formatters';
 import type { ActiveTab } from '../components/Navigation';
 import {
   AreaChart,
@@ -39,17 +39,16 @@ export const DashboardView: React.FC<Props> = ({
 
   // Metrics calculations
   const stats = useMemo(() => {
-    const today = new Date();
-    const todayDateStr = today.toISOString().slice(0, 10);
+    const todayDateStr = getLocalDateKey(new Date());
 
     const completedInvoices = invoices.filter((i) => i.status === 'completed');
     const refundedInvoices = invoices.filter((i) => i.status === 'refunded');
 
     const todayCompleted = completedInvoices.filter(
-      (i) => i.date.slice(0, 10) === todayDateStr
+      (i) => getLocalDateKey(i.date) === todayDateStr
     );
     const todayRefunded = refundedInvoices.filter(
-      (i) => i.date.slice(0, 10) === todayDateStr
+      (i) => getLocalDateKey(i.date) === todayDateStr
     );
 
     const todaySales = todayCompleted.reduce((sum, i) => sum + i.totalAmount, 0);
@@ -68,7 +67,7 @@ export const DashboardView: React.FC<Props> = ({
       (m) => m.type === 'manual_in' || m.type === 'purchase' || m.type === 'refund_restock'
     );
     const todayInward = inwardMovements.filter(
-      (m) => m.date.slice(0, 10) === todayDateStr
+      (m) => getLocalDateKey(m.date) === todayDateStr
     );
 
     const repeatCustomers = customers.filter((c) => c.purchaseCount >= 2);
@@ -133,15 +132,15 @@ export const DashboardView: React.FC<Props> = ({
       for (let i = 6; i >= 0; i--) {
         const d = new Date();
         d.setDate(d.getDate() - i);
-        const dateStr = d.toISOString().slice(0, 10);
+        const dateStr = getLocalDateKey(d);
         const dayLabel = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' });
 
         const daySales = completed
-          .filter((inv) => inv.date.slice(0, 10) === dateStr)
+          .filter((inv) => getLocalDateKey(inv.date) === dateStr)
           .reduce((sum, inv) => sum + inv.totalAmount, 0);
 
         const dayRefunds = refunded
-          .filter((inv) => inv.date.slice(0, 10) === dateStr)
+          .filter((inv) => getLocalDateKey(inv.date) === dateStr)
           .reduce((sum, inv) => sum + inv.totalAmount, 0);
 
         days.push({ label: dayLabel, date: dateStr, sales: daySales, refunds: dayRefunds });
@@ -154,15 +153,15 @@ export const DashboardView: React.FC<Props> = ({
       for (let i = 29; i >= 0; i--) {
         const d = new Date();
         d.setDate(d.getDate() - i);
-        const dateStr = d.toISOString().slice(0, 10);
+        const dateStr = getLocalDateKey(d);
         const dayLabel = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 
         const daySales = completed
-          .filter((inv) => inv.date.slice(0, 10) === dateStr)
+          .filter((inv) => getLocalDateKey(inv.date) === dateStr)
           .reduce((sum, inv) => sum + inv.totalAmount, 0);
 
         const dayRefunds = refunded
-          .filter((inv) => inv.date.slice(0, 10) === dateStr)
+          .filter((inv) => getLocalDateKey(inv.date) === dateStr)
           .reduce((sum, inv) => sum + inv.totalAmount, 0);
 
         days.push({ label: dayLabel, date: dateStr, sales: daySales, refunds: dayRefunds });
@@ -175,15 +174,15 @@ export const DashboardView: React.FC<Props> = ({
     for (let i = 5; i >= 0; i--) {
       const d = new Date();
       d.setMonth(d.getMonth() - i);
-      const yearMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const yearMonth = getLocalYearMonthKey(d);
       const monthLabel = d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
 
       const monthSales = completed
-        .filter((inv) => inv.date.startsWith(yearMonth))
+        .filter((inv) => getLocalYearMonthKey(inv.date) === yearMonth)
         .reduce((sum, inv) => sum + inv.totalAmount, 0);
 
       const monthRefunds = refunded
-        .filter((inv) => inv.date.startsWith(yearMonth))
+        .filter((inv) => getLocalYearMonthKey(inv.date) === yearMonth)
         .reduce((sum, inv) => sum + inv.totalAmount, 0);
 
       months.push({ label: monthLabel, sales: monthSales, refunds: monthRefunds });

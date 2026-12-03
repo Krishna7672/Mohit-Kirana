@@ -420,7 +420,7 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
     const sup = suppliers.find((s) => s.id === viewingPurchase.supplierId);
     const phone = viewingPurchase.supplierPhone || sup?.phone || '';
     const url = getWhatsAppClickUrl(phone, activeBillMessage);
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleSmsShare = () => {
@@ -428,7 +428,7 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
     const sup = suppliers.find((s) => s.id === viewingPurchase.supplierId);
     const phone = viewingPurchase.supplierPhone || sup?.phone || '';
     const url = getSmsClickUrl(phone, activeBillMessage);
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   return (

@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
-  Camera,
   AlertCircle,
   Barcode,
   Keyboard,
@@ -33,7 +32,13 @@ export const BarcodeScannerModal: React.FC<Props> = ({
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const barcodeScannerRef = useRef<any>(null);
+  const isOpenRef = useRef<boolean>(isOpen);
+  const scanSessionRef = useRef<number>(0);
   const barcodeContainerId = 'mohit-kirana-qr-reader';
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
 
   // Sound beep on scan
   const playBeep = () => {
@@ -51,16 +56,41 @@ export const BarcodeScannerModal: React.FC<Props> = ({
       gain.connect(ctx.destination);
       osc.start();
       osc.stop(ctx.currentTime + 0.14);
+      setTimeout(() => {
+        ctx.close().catch(() => {});
+      }, 250);
     } catch {
       // AudioContext muted or blocked
     }
   };
 
+  const stopScanner = async () => {
+    scanSessionRef.current += 1;
+    if (barcodeScannerRef.current) {
+      const activeScanner = barcodeScannerRef.current;
+      barcodeScannerRef.current = null;
+      try {
+        if (activeScanner.isScanning) {
+          await activeScanner.stop();
+        }
+        activeScanner.clear();
+      } catch (e) {
+        console.error('Error stopping barcode scanner:', e);
+      }
+    }
+    setIsScanning(false);
+  };
+
   const startScanner = async (facing: 'environment' | 'user' = 'environment') => {
+    const sessionId = ++scanSessionRef.current;
     try {
       setErrorMsg(null);
       setIsScanning(true);
       await new Promise((r) => setTimeout(r, 150));
+
+      if (!isOpenRef.current || scanSessionRef.current !== sessionId) {
+        return;
+      }
 
       // Clear any existing scanner instance
       if (barcodeScannerRef.current) {
@@ -72,9 +102,14 @@ export const BarcodeScannerModal: React.FC<Props> = ({
         } catch {
           // ignore cleanup error
         }
+        barcodeScannerRef.current = null;
       }
 
       const { Html5Qrcode } = await import('html5-qrcode');
+      if (!isOpenRef.current || scanSessionRef.current !== sessionId || !document.getElementById(barcodeContainerId)) {
+        return;
+      }
+
       const scanner = new Html5Qrcode(barcodeContainerId);
       barcodeScannerRef.current = scanner;
 
@@ -93,26 +128,28 @@ export const BarcodeScannerModal: React.FC<Props> = ({
         },
         () => {}
       );
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Camera permission denied or camera not available.';
-      setErrorMsg(message);
-      setIsScanning(false);
-    }
-  };
 
-  const stopScanner = async () => {
-    if (barcodeScannerRef.current) {
-      try {
-        if (barcodeScannerRef.current.isScanning) {
-          await barcodeScannerRef.current.stop();
+      // If modal closed or restarted while camera permission resolved, stop immediately so camera doesn't leak
+      if (!isOpenRef.current || scanSessionRef.current !== sessionId) {
+        try {
+          if (scanner.isScanning) {
+            await scanner.stop();
+          }
+          scanner.clear();
+        } catch {
+          // ignore
         }
-        barcodeScannerRef.current.clear();
-      } catch (e) {
-        console.error('Error stopping barcode scanner:', e);
+        if (barcodeScannerRef.current === scanner) {
+          barcodeScannerRef.current = null;
+        }
       }
-      barcodeScannerRef.current = null;
+    } catch (err: unknown) {
+      if (scanSessionRef.current === sessionId && isOpenRef.current) {
+        const message = err instanceof Error ? err.message : 'Camera permission denied or camera not available.';
+        setErrorMsg(message);
+        setIsScanning(false);
+      }
     }
-    setIsScanning(false);
   };
 
   useEffect(() => {
