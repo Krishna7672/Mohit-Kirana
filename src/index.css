@@ -46,7 +46,46 @@
   font-variation-settings: 'FILL' 1, 'wght' 600, 'GRAD' 0, 'opsz' 24;
 }
 
-/* Custom subtle scrollbar */
+/* Custom subtle scrollbar & horizontal strip utilities */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Smooth modern modal & drawer animations */
+@keyframes kiranaFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes kiranaZoomIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes kiranaSlideLeft {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+.animate-in.fade-in {
+  animation: kiranaFadeIn 0.16s ease-out both;
+}
+.animate-in.zoom-in-95 {
+  animation: kiranaZoomIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-in.slide-in-from-left {
+  animation: kiranaSlideLeft 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.active\:scale-98:active {
+  transform: scale(0.98);
+}
+.active\:scale-99:active {
+  transform: scale(0.99);
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

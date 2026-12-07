@@ -21,6 +21,9 @@ export default defineConfig({
             if (id.includes('html5-qrcode')) {
               return 'vendor-scanner';
             }
+            if (id.includes('@supabase')) {
+              return 'vendor-supabase';
+            }
             if (id.includes('lucide-react') || id.includes('papaparse')) {
               return 'vendor-ui-utils';
             }

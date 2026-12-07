@@ -2,33 +2,40 @@ import React, { useState, useEffect } from 'react';
 import type { CartItem } from '../types';
 import {
   formatINR,
+  formatQuantityWithSubUnit,
   KG_PRESETS,
   LITRE_PRESETS,
-  GRAM_PRESETS,
-  ML_PRESETS,
   WeightPreset
 } from '../utils/formatters';
+import type { ProductQuickShortcut } from '../utils/posShortcuts';
 import {
   X,
   Scale,
   IndianRupee,
   Check,
   RotateCcw,
-  Sparkles,
-  Calculator
+  Zap,
+  Trash2
 } from 'lucide-react';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   item: CartItem | null;
-  onSave: (updatedItem: CartItem) => void;
+  savedShortcuts?: ProductQuickShortcut[];
+  onRemoveShortcut?: (productId: number, shortcutId: string) => void;
+  onSave: (
+    updatedItem: CartItem,
+    options?: { rememberShortcut: boolean; updateCatalogPrice: boolean }
+  ) => void;
 }
 
 export const WeightPriceAdjustModal: React.FC<Props> = ({
   isOpen,
   onClose,
   item,
+  savedShortcuts = [],
+  onRemoveShortcut,
   onSave,
 }) => {
   const [activeUnitTab, setActiveUnitTab] = useState<'sub' | 'base'>('sub'); // 'sub' = gm or ml, 'base' = kg or litre
@@ -39,12 +46,11 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
   const [directTotalInput, setDirectTotalInput] = useState<string>(''); // e.g. "10"
   const [pricingMode, setPricingMode] = useState<'rate' | 'worth' | 'direct_total'>('rate');
   const [subUnitLabel, setSubUnitLabel] = useState<string>('');
+  const [rememberShortcut, setRememberShortcut] = useState<boolean>(true);
+  const [updateCatalogPrice, setUpdateCatalogPrice] = useState<boolean>(false);
 
   useEffect(() => {
     if (item && isOpen) {
-      const isWeight = ['kg', 'g'].includes(item.product.unit);
-      const isVolume = ['litre', 'ml'].includes(item.product.unit);
-
       // Default inputs from item
       const qty = item.quantity;
       setBaseUnitInput(qty.toString());
@@ -52,7 +58,9 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
       setDirectTotalInput(item.total.toString());
       setRupeesWorthInput('');
       setSubUnitLabel(item.subUnitLabel || '');
-      setPricingMode(item.isCustomPrice ? 'rate' : 'rate');
+      setPricingMode('rate');
+      setRememberShortcut(true);
+      setUpdateCatalogPrice(false);
 
       if (item.product.unit === 'kg') {
         const gm = Math.round(qty * 1000);
@@ -178,22 +186,28 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
       return;
     }
 
-    const currentRate = parseFloat(unitPriceInput) || item.product.sellingPrice;
-    let finalTotal = (finalQty * currentRate) - item.discount;
+    const parsedRate = parseFloat(unitPriceInput);
+    let currentRate = !isNaN(parsedRate) && parsedRate >= 0 ? parsedRate : item.product.sellingPrice;
+    let finalTotal = Math.round(((finalQty * currentRate) - item.discount) * 100) / 100;
 
     if (pricingMode === 'direct_total') {
       const overrideTotal = parseFloat(directTotalInput);
       if (!isNaN(overrideTotal) && overrideTotal >= 0) {
-        finalTotal = overrideTotal;
+        finalTotal = Math.round(overrideTotal * 100) / 100;
+        if (finalQty > 0) {
+          currentRate = Math.round((finalTotal / finalQty) * 100) / 100;
+        }
       }
     } else if (pricingMode === 'worth') {
       const worthTotal = parseFloat(rupeesWorthInput);
       if (!isNaN(worthTotal) && worthTotal > 0) {
-        finalTotal = worthTotal;
+        finalTotal = Math.round(worthTotal * 100) / 100;
       }
     }
 
-    const isPriceChanged = currentRate !== item.product.sellingPrice || finalTotal !== ((finalQty * item.product.sellingPrice) - item.discount);
+    const isPriceChanged =
+      Math.abs(currentRate - item.product.sellingPrice) > 0.001 ||
+      Math.abs(finalTotal - ((finalQty * item.product.sellingPrice) - item.discount)) > 0.01;
 
     const updatedItem: CartItem = {
       ...item,
@@ -204,7 +218,24 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
       isCustomPrice: isPriceChanged,
     };
 
-    onSave(updatedItem);
+    onSave(updatedItem, { rememberShortcut, updateCatalogPrice });
+    onClose();
+  };
+
+  const applySavedShortcutImmediately = (sc: ProductQuickShortcut) => {
+    if (sc.quantity > item.product.stockQuantity) {
+      alert(`Saved weight (${sc.quantity} ${unit}) exceeds available stock (${item.product.stockQuantity} ${unit}).`);
+      return;
+    }
+    const updatedItem: CartItem = {
+      ...item,
+      quantity: sc.quantity,
+      unitPrice: sc.unitPrice,
+      total: Math.max(0, sc.total),
+      subUnitLabel: sc.subUnitLabel,
+      isCustomPrice: sc.isCustomPrice,
+    };
+    onSave(updatedItem, { rememberShortcut: true, updateCatalogPrice: false });
     onClose();
   };
 
@@ -257,6 +288,50 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
               </span>
             </div>
           </div>
+
+          {/* Remembered Shortcuts for this Product */}
+          {savedShortcuts.length > 0 && (
+            <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold text-amber-900 dark:text-amber-200 flex items-center gap-1">
+                  <Zap className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Remembered Shortcuts (1-Tap Apply):</span>
+                </span>
+                <span className="text-[10px] text-amber-700 dark:text-amber-400 font-semibold">
+                  Tap to use immediately
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {savedShortcuts.map((sc) => (
+                  <div
+                    key={sc.id}
+                    className="inline-flex items-center rounded-xl bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 shadow-2xs overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => applySavedShortcutImmediately(sc)}
+                      className="px-2.5 py-1.5 text-[11px] font-extrabold text-slate-800 dark:text-white hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors flex items-center gap-1"
+                    >
+                      <Zap className="w-3 h-3 text-amber-500" />
+                      <span>{formatQuantityWithSubUnit(sc.quantity, item.product.unit, sc.subUnitLabel)}</span>
+                      <span className="text-emerald-700 dark:text-emerald-400">• {formatINR(sc.total)}</span>
+                      <span className="text-[10px] text-slate-400 font-normal">({formatINR(sc.unitPrice)}/{item.product.unit})</span>
+                    </button>
+                    {onRemoveShortcut && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveShortcut(item.product.id!, sc.id)}
+                        className="px-1.5 py-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors border-l border-amber-200 dark:border-amber-800"
+                        title="Remove saved shortcut"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* 1. WEIGHT / QUANTITY SELECTION */}
           <div className="space-y-2">
@@ -564,6 +639,33 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
                 {formatINR(parseFloat(directTotalInput) || 0)}
               </span>
             </div>
+          </div>
+
+          {/* Remember & Store Default Options */}
+          <div className="space-y-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700">
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={rememberShortcut}
+                onChange={(e) => setRememberShortcut(e.target.checked)}
+                className="w-4 h-4 rounded text-kirana-600 focus:ring-kirana-500 cursor-pointer"
+              />
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                Remember weight &amp; price as 1-tap POS shortcut (अगले ग्राहक के लिए याद रखें)
+              </span>
+            </label>
+
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={updateCatalogPrice}
+                onChange={(e) => setUpdateCatalogPrice(e.target.checked)}
+                className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+              />
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Also update store base price ({formatINR(parseFloat(unitPriceInput) || item.product.sellingPrice)}/{unit}) permanently
+              </span>
+            </label>
           </div>
 
           {/* Action Buttons */}

@@ -1,23 +1,38 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, DEFAULT_SETTINGS, initializeDatabase, autoScanAndSyncData } from './db';
-import { setupAutoOnlineSync, syncLocalToSupabase, restoreFromSupabase, syncBidirectional } from './db/supabaseSync';
+import { setupAutoOnlineSync, syncBidirectional } from './db/supabaseSync';
 import type { Invoice, StoreSettings } from './types';
 import { Navigation, type ActiveTab } from './components/Navigation';
-import { DashboardView } from './views/DashboardView';
-import { POSBillingView } from './views/POSBillingView';
-import { InventoryView } from './views/InventoryView';
-import { CustomerManagementView } from './views/CustomerManagementView';
-import { UdharKhataView } from './views/UdharKhataView';
-import { PurchasesView } from './views/PurchasesView';
-import { ReportsView } from './views/ReportsView';
-import { SettingsView } from './views/SettingsView';
-import { CreditScoreView } from './views/CreditScoreView';
-import { ReceiptModal } from './components/ReceiptModal';
-import { PinLockModal } from './components/PinLockModal';
 import { StoreAuthGate, checkIsAuthenticated, clearAuthSession } from './components/StoreAuthGate';
 import { safeStorage } from './utils/storage';
-import { DownloadCloud, X, CheckCircle2, AlertCircle, Mail } from 'lucide-react';
+import { DownloadCloud, X, CheckCircle2 } from 'lucide-react';
+
+// Lazy-load all secondary & heavy views/modals so initial boot is near-instant
+const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })));
+const POSBillingView = lazy(() => import('./views/POSBillingView').then((m) => ({ default: m.POSBillingView })));
+const InventoryView = lazy(() => import('./views/InventoryView').then((m) => ({ default: m.InventoryView })));
+const CustomerManagementView = lazy(() => import('./views/CustomerManagementView').then((m) => ({ default: m.CustomerManagementView })));
+const UdharKhataView = lazy(() => import('./views/UdharKhataView').then((m) => ({ default: m.UdharKhataView })));
+const PurchasesView = lazy(() => import('./views/PurchasesView').then((m) => ({ default: m.PurchasesView })));
+const ReportsView = lazy(() => import('./views/ReportsView').then((m) => ({ default: m.ReportsView })));
+const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })));
+const CreditScoreView = lazy(() => import('./views/CreditScoreView').then((m) => ({ default: m.CreditScoreView })));
+const ReceiptModal = lazy(() => import('./components/ReceiptModal').then((m) => ({ default: m.ReceiptModal })));
+const PinLockModal = lazy(() => import('./components/PinLockModal').then((m) => ({ default: m.PinLockModal })));
+
+const ViewLoader = () => (
+  <div className="space-y-4 animate-pulse py-4">
+    <div className="h-28 rounded-3xl bg-emerald-900/10 dark:bg-slate-800" />
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80" />
+      <div className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80" />
+      <div className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80" />
+      <div className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80" />
+    </div>
+    <div className="h-48 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60" />
+  </div>
+);
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
@@ -89,12 +104,12 @@ export function App() {
     };
   }, []);
 
-  // 2. Cloud Sync & Realtime Listeners: ONLY runs when user is verified/authenticated
+  // 2. Cloud Sync, Idle Prefetch & Realtime Listeners: ONLY runs when user is verified/authenticated
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    // Initial bidirectional cloud sync upon verified store login
-    const performInitialSync = async () => {
+    // Defer cloud sync slightly so UI & IndexedDB paint first with zero main-thread stutter
+    const initialSyncTimer = setTimeout(async () => {
       if (typeof navigator !== 'undefined' && navigator.onLine) {
         try {
           const res = await syncBidirectional();
@@ -106,10 +121,13 @@ export function App() {
           console.warn('Initial cloud sync warning:', e);
         }
       }
-      return handleTriggerSync();
-    };
+    }, 450);
 
-    performInitialSync().catch(console.error);
+    // Pre-warm primary POS & Inventory views quietly in the background after initial paint
+    const prefetchTimer = setTimeout(() => {
+      import('./views/POSBillingView').catch(() => {});
+      import('./views/InventoryView').catch(() => {});
+    }, 1200);
 
     // Setup automatic background sync & realtime listeners to Supabase
     setupAutoOnlineSync((status) => {
@@ -119,14 +137,16 @@ export function App() {
       }
     });
 
-    // Periodic 30-second heartbeat cloud sync when online & authenticated
+    // Periodic 45-second heartbeat cloud sync when online & authenticated
     const syncInterval = setInterval(() => {
       if (typeof navigator !== 'undefined' && navigator.onLine) {
         syncBidirectional().catch(() => {});
       }
-    }, 30 * 1000);
+    }, 45 * 1000);
 
     return () => {
+      clearTimeout(initialSyncTimer);
+      clearTimeout(prefetchTimer);
       clearInterval(syncInterval);
     };
   }, [isAuthenticated]);
@@ -142,22 +162,30 @@ export function App() {
     }
   }, [isDarkMode]);
 
-  // Live Query Store Settings
-  const settingsArray = useLiveQuery(() => db.storeSettings.toArray()) || [];
+  // Live Query Store Settings & lightweight nav badges (skip scanning while on login screen)
+  const settingsArray = useLiveQuery(
+    (): Promise<StoreSettings[]> =>
+      isAuthenticated ? db.storeSettings.toArray() : Promise.resolve([] as StoreSettings[]),
+    [isAuthenticated]
+  ) || [];
   const settings: StoreSettings = settingsArray[0] || DEFAULT_SETTINGS;
 
-  // Live Query products & customers for badges
-  const products = useLiveQuery(() => db.products.filter(p => !p.isArchived).toArray()) || [];
-  const customers = useLiveQuery(() => db.customers.toArray()) || [];
+  const lowStockCount = useLiveQuery(
+    (): Promise<number> =>
+      isAuthenticated
+        ? db.products.filter((p) => !p.isArchived && p.stockQuantity <= p.minStockThreshold).count()
+        : Promise.resolve(0),
+    [isAuthenticated]
+  ) ?? 0;
 
-  const lowStockCount = products.filter(
-    (p) => p.stockQuantity <= p.minStockThreshold
-  ).length;
-
-  const totalUdhar = customers.reduce(
-    (sum, c) => sum + (c.outstandingUdhar || 0),
-    0
-  );
+  const totalUdhar = useLiveQuery(
+    async () => {
+      if (!isAuthenticated) return 0;
+      const list = await db.customers.toArray();
+      return list.reduce((sum, c) => sum + (c.outstandingUdhar || 0), 0);
+    },
+    [isAuthenticated]
+  ) ?? 0;
 
   const handleOpenReceipt = (invoice: Invoice) => {
     setActiveReceiptInvoice(invoice);
@@ -214,7 +242,7 @@ export function App() {
         />
 
         {/* Main Content Area */}
-        <main className={`flex-1 flex flex-col min-w-0 overflow-x-hidden ${isForcedMobile ? 'pt-16' : 'pt-16 lg:pt-0'} pb-24 lg:pb-8 bg-[#faf8ff] text-[#131b2e]`}>
+        <main className={`flex-1 flex flex-col min-w-0 overflow-x-hidden ${isForcedMobile ? 'pt-16' : 'pt-16 lg:pt-0'} pb-28 lg:pb-8 bg-[#faf8ff] dark:bg-slate-950 text-[#131b2e] dark:text-slate-100 transition-colors duration-200`}>
           {/* Nahata Software Fees Notice Banner (Stitch Kirana POS style) */}
           <div className="no-print bg-[#ffdcc3] text-[#2f1500] px-3.5 py-2 text-xs font-medium shadow-xs flex flex-wrap items-center justify-between gap-2 border-b border-[#ffb77d]/40">
             <div className="flex items-center gap-2">
@@ -277,111 +305,121 @@ export function App() {
 
           {/* Tab Views */}
           <div className={`flex-1 w-full mx-auto ${isForcedMobile ? 'p-3' : 'p-4 sm:p-6 lg:p-8 max-w-7xl'}`}>
-            {activeTab === 'dashboard' && (
-              <DashboardView
-                setActiveTab={setActiveTab}
-                onOpenReceipt={handleOpenReceipt}
-                onQuickNewProduct={() => {
-                  setOpenProductModalOnNav(true);
-                  setActiveTab('inventory');
-                }}
-                onQuickNewCustomer={() => {
-                  setOpenCustomerModalOnNav(true);
-                  setActiveTab('customers');
-                }}
-                settings={settings}
-              />
-            )}
+            <Suspense fallback={<ViewLoader />}>
+              {activeTab === 'dashboard' && (
+                <DashboardView
+                  setActiveTab={setActiveTab}
+                  onOpenReceipt={handleOpenReceipt}
+                  onQuickNewProduct={() => {
+                    setOpenProductModalOnNav(true);
+                    setActiveTab('inventory');
+                  }}
+                  onQuickNewCustomer={() => {
+                    setOpenCustomerModalOnNav(true);
+                    setActiveTab('customers');
+                  }}
+                  settings={settings}
+                />
+              )}
 
-            {activeTab === 'pos' && (
-              <POSBillingView
-                settings={settings}
-                onOpenReceipt={handleOpenReceipt}
-                preselectedCustomerId={posPreselectedCustomerId}
-              />
-            )}
+              {activeTab === 'pos' && (
+                <POSBillingView
+                  settings={settings}
+                  onOpenReceipt={handleOpenReceipt}
+                  preselectedCustomerId={posPreselectedCustomerId}
+                />
+              )}
 
-            {activeTab === 'inventory' && (
-              <InventoryView
-                settings={settings}
-                openNewProductModalOnMount={openProductModalOnNav}
-              />
-            )}
+              {activeTab === 'inventory' && (
+                <InventoryView
+                  settings={settings}
+                  openNewProductModalOnMount={openProductModalOnNav}
+                />
+              )}
 
-            {activeTab === 'customers' && (
-              <CustomerManagementView
-                settings={settings}
-                onOpenReceipt={handleOpenReceipt}
-                onStartPosWithCustomer={(customerId) => {
-                  setPosPreselectedCustomerId(customerId);
-                  setActiveTab('pos');
-                }}
-                openNewCustomerModalOnMount={openCustomerModalOnNav}
-                setActiveTab={setActiveTab}
-                onInspectCreditScore={(customerId) => {
-                  setCreditScoreCustomerId(customerId);
-                  setActiveTab('credit-score');
-                }}
-              />
-            )}
+              {activeTab === 'customers' && (
+                <CustomerManagementView
+                  settings={settings}
+                  onOpenReceipt={handleOpenReceipt}
+                  onStartPosWithCustomer={(customerId) => {
+                    setPosPreselectedCustomerId(customerId);
+                    setActiveTab('pos');
+                  }}
+                  openNewCustomerModalOnMount={openCustomerModalOnNav}
+                  setActiveTab={setActiveTab}
+                  onInspectCreditScore={(customerId) => {
+                    setCreditScoreCustomerId(customerId);
+                    setActiveTab('credit-score');
+                  }}
+                />
+              )}
 
-            {activeTab === 'udhar' && (
-              <UdharKhataView
-                settings={settings}
-                setActiveTab={setActiveTab}
-                onInspectCreditScore={(customerId) => {
-                  setCreditScoreCustomerId(customerId);
-                  setActiveTab('credit-score');
-                }}
-              />
-            )}
+              {activeTab === 'udhar' && (
+                <UdharKhataView
+                  settings={settings}
+                  setActiveTab={setActiveTab}
+                  onInspectCreditScore={(customerId) => {
+                    setCreditScoreCustomerId(customerId);
+                    setActiveTab('credit-score');
+                  }}
+                />
+              )}
 
-            {activeTab === 'credit-score' && (
-              <CreditScoreView
-                settings={settings}
-                setActiveTab={setActiveTab}
-                preselectedCustomerId={creditScoreCustomerId}
-              />
-            )}
+              {activeTab === 'credit-score' && (
+                <CreditScoreView
+                  settings={settings}
+                  setActiveTab={setActiveTab}
+                  preselectedCustomerId={creditScoreCustomerId}
+                />
+              )}
 
-            {activeTab === 'purchases' && <PurchasesView settings={settings} />}
+              {activeTab === 'purchases' && <PurchasesView settings={settings} />}
 
-            {activeTab === 'reports' && (
-              <ReportsView
-                settings={settings}
-                onOpenReceipt={handleOpenReceipt}
-              />
-            )}
+              {activeTab === 'reports' && (
+                <ReportsView
+                  settings={settings}
+                  onOpenReceipt={handleOpenReceipt}
+                />
+              )}
 
-            {activeTab === 'settings' && (
-              <SettingsView
-                settings={settings}
-                isDarkMode={isDarkMode}
-                setIsDarkMode={setIsDarkMode}
-                onSettingsUpdated={(newSet) => {
-                  // Settings auto-update via Dexie live query
-                }}
-              />
-            )}
+              {activeTab === 'settings' && (
+                <SettingsView
+                  settings={settings}
+                  isDarkMode={isDarkMode}
+                  setIsDarkMode={setIsDarkMode}
+                  onSettingsUpdated={() => {
+                    // Settings auto-update via Dexie live query
+                  }}
+                />
+              )}
+            </Suspense>
           </div>
         </main>
       </div>
 
       {/* Global Receipt Print / Share Modal */}
-      <ReceiptModal
-        isOpen={isReceiptOpen}
-        onClose={() => setIsReceiptOpen(false)}
-        invoice={activeReceiptInvoice}
-        settings={settings}
-      />
+      {isReceiptOpen && (
+        <Suspense fallback={null}>
+          <ReceiptModal
+            isOpen={isReceiptOpen}
+            onClose={() => setIsReceiptOpen(false)}
+            invoice={activeReceiptInvoice}
+            settings={settings}
+          />
+        </Suspense>
+      )}
 
       {/* PIN Lock Screen Modal */}
-      <PinLockModal
-        isLocked={isAppLocked}
-        correctPin={settings.ownerPin || ''}
-        shopName={settings.shopName}
-        onUnlock={() => setIsAppLocked(false)}
-      />
+      {isAppLocked && (
+        <Suspense fallback={null}>
+          <PinLockModal
+            isLocked={isAppLocked}
+            correctPin={settings.ownerPin || ''}
+            shopName={settings.shopName}
+            onUnlock={() => setIsAppLocked(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -1,18 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, Suspense, lazy } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import type { Invoice, StoreSettings } from '../types';
 import { formatINR, formatDateTime, formatDate, getLocalDateKey, getLocalYearMonthKey } from '../utils/formatters';
 import type { ActiveTab } from '../components/Navigation';
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
+
+const DashboardSalesChart = lazy(() =>
+  import('../components/DashboardSalesChart').then((m) => ({ default: m.DashboardSalesChart }))
+);
 
 interface Props {
   setActiveTab: (tab: ActiveTab) => void;
@@ -465,56 +460,15 @@ export const DashboardView: React.FC<Props> = ({
           </div>
 
           <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#006c49" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#006c49" stopOpacity={0.0} />
-                  </linearGradient>
-                  <linearGradient id="colorRefunds" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#ba1a1a" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#ba1a1a" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#c0c9c0" opacity={0.3} />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                <YAxis
-                  tick={{ fontSize: 11 }}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(val) => `₹${val}`}
-                />
-                <Tooltip
-                  formatter={(val: any) => [formatINR(Number(val) || 0)]}
-                  contentStyle={{
-                    backgroundColor: '#131b2e',
-                    color: '#fff',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                    border: '1px solid #707971',
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="sales"
-                  name="Sales Revenue"
-                  stroke="#006c49"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#colorSales)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="refunds"
-                  name="Refunds & Returns"
-                  stroke="#ba1a1a"
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#colorRefunds)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            <Suspense
+              fallback={
+                <div className="h-full w-full rounded-xl bg-slate-100 dark:bg-slate-800/70 animate-pulse flex items-center justify-center text-xs text-slate-400">
+                  Loading chart...
+                </div>
+              }
+            >
+              <DashboardSalesChart data={chartData} />
+            </Suspense>
           </div>
         </div>
 

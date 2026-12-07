@@ -77,17 +77,17 @@ export const Navigation: React.FC<Props> = ({
   return (
     <>
       {/* 1. Desktop Left Sidebar (Visible on large screens when not forceMobile) */}
-      <aside className={`no-print ${forceMobileLayout ? 'hidden' : 'hidden lg:flex'} flex-col w-64 bg-white text-[#131b2e] shrink-0 shadow-lg border-r border-[#c0c9c0]/30 z-30 transition-colors duration-200 select-none`}>
+      <aside className={`no-print ${forceMobileLayout ? 'hidden' : 'hidden lg:flex'} flex-col w-64 bg-white dark:bg-slate-900 text-[#131b2e] dark:text-slate-100 shrink-0 shadow-lg border-r border-[#c0c9c0]/30 dark:border-slate-800 z-30 transition-colors duration-200 select-none`}>
         {/* Brand Header */}
-        <div className="p-4 flex items-center gap-3 border-b border-[#c0c9c0]/30 bg-[#faf8ff]">
+        <div className="p-4 flex items-center gap-3 border-b border-[#c0c9c0]/30 dark:border-slate-800 bg-[#faf8ff] dark:bg-slate-900/90">
           <div className="w-11 h-11 rounded-2xl overflow-hidden shadow-sm ring-1 ring-[#c0c9c0]/40 shrink-0">
             <AppLogo className="w-full h-full object-cover" />
           </div>
           <div className="overflow-hidden min-w-0">
-            <h1 className="font-extrabold text-base tracking-tight text-[#003820] truncate">
+            <h1 className="font-extrabold text-base tracking-tight text-[#003820] dark:text-emerald-400 truncate">
               {shopName || 'Mohit Kirana'}
             </h1>
-            <p className="text-[11px] text-[#006c49] font-bold truncate">Kirana Flow POS • Offline</p>
+            <p className="text-[11px] text-[#006c49] dark:text-emerald-300 font-bold truncate">Kirana Flow POS • Offline</p>
           </div>
         </div>
 
@@ -186,7 +186,7 @@ export const Navigation: React.FC<Props> = ({
       </aside>
 
       {/* 2. Top App Bar (Header in Stitch Kirana POS Style) */}
-      <header className={`no-print ${forceMobileLayout ? 'fixed top-0 max-w-md inset-x-0 mx-auto' : 'fixed top-0 inset-x-0 lg:hidden'} h-16 bg-white/95 backdrop-blur-xl text-[#131b2e] flex items-center justify-between px-4 z-40 border-b border-[#c0c9c0]/30 shadow-xs transition-colors duration-200 select-none`}>
+      <header className={`no-print ${forceMobileLayout ? 'fixed top-0 max-w-md inset-x-0 mx-auto' : 'fixed top-0 inset-x-0 lg:hidden'} h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl text-[#131b2e] dark:text-slate-100 flex items-center justify-between px-4 z-40 border-b border-[#c0c9c0]/30 dark:border-slate-800 shadow-xs transition-colors duration-200 select-none`}>
         <div className="flex items-center gap-3 min-w-0">
           {/* Hamburger Drawer Button */}
           <button
@@ -271,7 +271,7 @@ export const Navigation: React.FC<Props> = ({
           onClick={() => setIsSideMenuOpen(false)}
         >
           <div
-            className="w-72 max-w-[85vw] bg-white text-[#131b2e] min-h-screen p-5 space-y-4 shadow-2xl flex flex-col justify-between animate-in slide-in-from-left duration-200 border-r border-[#c0c9c0]/30"
+            className="w-72 max-w-[85vw] bg-white dark:bg-slate-900 text-[#131b2e] dark:text-slate-100 min-h-screen p-5 space-y-4 shadow-2xl flex flex-col justify-between animate-in slide-in-from-left duration-200 border-r border-[#c0c9c0]/30 dark:border-slate-800"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-4">
@@ -389,7 +389,7 @@ export const Navigation: React.FC<Props> = ({
         id="bottomNavDock"
         className={`no-print ${forceMobileLayout ? 'fixed bottom-3 inset-x-3 max-w-md mx-auto' : 'fixed bottom-3 inset-x-3 max-w-md mx-auto lg:hidden'} z-40 select-none pb-safe`}
       >
-        <div className="flex justify-around items-center h-16 px-1 rounded-2xl bg-white/95 backdrop-blur-xl shadow-xl border border-[#c0c9c0]/30">
+        <div className="flex justify-around items-center h-16 px-1 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-xl border border-[#c0c9c0]/30 dark:border-slate-800">
           {/* Tab 1: Home / Dashboard */}
           <button
             onClick={() => handleSelectTab('dashboard')}

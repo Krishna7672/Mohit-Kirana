@@ -36,7 +36,6 @@ export class MohitKiranaDB extends Dexie {
   }
 }
 
-import sampleBackupData from '../data/sampleBackup.json';
 import { safeStorage } from '../utils/storage';
 
 export const db = new MohitKiranaDB();
@@ -568,11 +567,21 @@ export async function initializeDatabase() {
     }
   }
 
-  // Safe data verification on startup - NEVER clears or overwrites user data!
-  await autoScanAndSyncData();
+  // Fast startup: only restore localStorage snapshot if IndexedDB is completely empty.
+  // Avoids reading & JSON-serializing all 8 tables synchronously on every boot!
+  const [productsCount, customersCount, invoicesCount] = await Promise.all([
+    db.products.count(),
+    db.customers.count(),
+    db.invoices.count(),
+  ]);
+
+  if (productsCount === 0 && customersCount === 0 && invoicesCount === 0) {
+    await autoScanAndSyncData();
+  }
 }
 
 export async function seedDemoData() {
+  const { default: sampleBackupData } = await import('../data/sampleBackup.json');
   await importDatabaseBackup(JSON.stringify(sampleBackupData));
 }
 

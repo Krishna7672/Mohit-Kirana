@@ -21,6 +21,14 @@ import { WeightPriceAdjustModal } from '../components/WeightPriceAdjustModal';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
 import { safeStorage } from '../utils/storage';
+import {
+  loadAllProductShortcuts,
+  saveProductShortcut,
+  removeProductShortcut,
+  getRecentGlobalShortcuts,
+  type ProductShortcutsMap,
+  type ProductQuickShortcut
+} from '../utils/posShortcuts';
 import { AppLogo } from '../components/AppLogo';
 import {
   SlidersHorizontal,
@@ -51,7 +59,8 @@ import {
   ChevronRight,
   Scale,
   Edit2,
-  ShoppingBag
+  ShoppingBag,
+  Zap
 } from 'lucide-react';
 
 interface Props {
@@ -86,9 +95,11 @@ export const POSBillingView: React.FC<Props> = ({
   const [isNewCustomerModalOpen, setIsNewCustomerModalOpen] = useState(false);
   const [customerModalSearch, setCustomerModalSearch] = useState('');
 
-  // Weight & Price adjustment modal
+  // Weight & Price adjustment modal + Remembered fast-billing shortcuts
   const [editingCartItem, setEditingCartItem] = useState<CartItem | null>(null);
   const [isWeightPriceModalOpen, setIsWeightPriceModalOpen] = useState(false);
+  const [shortcutsMap, setShortcutsMap] = useState<ProductShortcutsMap>(() => loadAllProductShortcuts());
+  const recentGlobalShortcuts = useMemo(() => getRecentGlobalShortcuts(shortcutsMap, 12), [shortcutsMap]);
 
   // Update previous udhaar modal
   const [isUpdatePreviousUdharOpen, setIsUpdatePreviousUdharOpen] = useState(false);
@@ -208,29 +219,45 @@ export const POSBillingView: React.FC<Props> = ({
     return { isMultipack: false, type: '', packCount: 1, packPrice: product.sellingPrice, piecePrice: product.sellingPrice, packLabel: '', pieceLabel: '' };
   };
 
-  // Open custom weight modal directly from product catalog card
+  // Open custom weight/price modal cleanly (without mutating cart on Cancel)
   const openWeightPriceModalForProduct = (product: Product) => {
     const existing = cart.find((i) => i.product.id === product.id);
     if (existing) {
       setEditingCartItem(existing);
       setIsWeightPriceModalOpen(true);
     } else {
-      const initQty = product.unit === 'kg' ? 0.25 : 1;
+      const latestShortcut = product.id ? shortcutsMap[product.id]?.[0] : undefined;
+      const initQty = latestShortcut
+        ? Math.min(latestShortcut.quantity, product.stockQuantity)
+        : product.unit === 'kg'
+        ? Math.min(0.25, product.stockQuantity)
+        : Math.min(1, product.stockQuantity);
+      const initRate = latestShortcut ? latestShortcut.unitPrice : product.sellingPrice;
+      const initTotal =
+        latestShortcut && initQty === latestShortcut.quantity
+          ? latestShortcut.total
+          : Math.round(initQty * initRate * 100) / 100;
       const tempItem: CartItem = {
         product,
         quantity: initQty,
-        unitPrice: product.sellingPrice,
+        unitPrice: initRate,
         discount: 0,
-        subUnitLabel: product.unit === 'kg' ? '250g' : undefined,
-        total: Math.round(initQty * product.sellingPrice * 100) / 100,
+        subUnitLabel: latestShortcut?.subUnitLabel ?? (product.unit === 'kg' ? '250g' : undefined),
+        isCustomPrice: latestShortcut ? latestShortcut.isCustomPrice : false,
+        total: initTotal,
       };
-      setCart((prev) => [...prev, tempItem]);
       setEditingCartItem(tempItem);
       setIsWeightPriceModalOpen(true);
     }
   };
 
-  const addToCart = (product: Product, qtyToAdd: number = 1, subUnitLabel?: string, customUnitPrice?: number) => {
+  const addToCart = (
+    product: Product,
+    qtyToAdd: number = 1,
+    subUnitLabel?: string,
+    customUnitPrice?: number,
+    customLineTotal?: number
+  ) => {
     if (product.stockQuantity <= 0) {
       alert(`"${product.name}" is currently out of stock!`);
       return;
@@ -245,30 +272,77 @@ export const POSBillingView: React.FC<Props> = ({
           alert(`Cannot add more than available stock (${product.stockQuantity} ${product.unit}).`);
           return prevCart;
         }
+        const effectiveRate = customUnitPrice !== undefined ? customUnitPrice : item.unitPrice;
+        const effectiveTotal =
+          customLineTotal !== undefined && item.quantity === 0
+            ? customLineTotal
+            : Math.round(((newQty * effectiveRate) - item.discount) * 100) / 100;
         const updated = [...prevCart];
         updated[existingIndex] = {
           ...item,
           quantity: newQty,
+          unitPrice: effectiveRate,
+          isCustomPrice: customUnitPrice !== undefined ? customUnitPrice !== product.sellingPrice : item.isCustomPrice,
           subUnitLabel: subUnitLabel || item.subUnitLabel,
-          total: Math.round(((newQty * item.unitPrice) - item.discount) * 100) / 100,
+          total: Math.max(0, effectiveTotal),
         };
         return updated;
       } else {
         const initialQty = Math.min(qtyToAdd, product.stockQuantity);
+        const unitPrice = customUnitPrice !== undefined ? customUnitPrice : product.sellingPrice;
+        const initialTotal =
+          customLineTotal !== undefined && initialQty === qtyToAdd
+            ? customLineTotal
+            : Math.round((initialQty * unitPrice) * 100) / 100;
         return [
           ...prevCart,
           {
             product,
             quantity: initialQty,
-            unitPrice: customUnitPrice !== undefined ? customUnitPrice : product.sellingPrice,
+            unitPrice,
             discount: 0,
             subUnitLabel,
-            isCustomPrice: customUnitPrice !== undefined,
-            total: Math.round((initialQty * (customUnitPrice !== undefined ? customUnitPrice : product.sellingPrice)) * 100) / 100,
+            isCustomPrice: customUnitPrice !== undefined ? customUnitPrice !== product.sellingPrice : false,
+            total: Math.max(0, initialTotal),
           },
         ];
       }
     });
+  };
+
+  // Apply a remembered weight + rate shortcut in 1 tap (replaces or inserts exact saved combo)
+  const applyShortcutToCart = (product: Product, shortcut: ProductQuickShortcut) => {
+    if (product.stockQuantity <= 0) {
+      alert(`"${product.name}" is currently out of stock!`);
+      return;
+    }
+    if (shortcut.quantity > product.stockQuantity) {
+      alert(`Saved weight (${shortcut.quantity} ${product.unit}) exceeds available stock (${product.stockQuantity} ${product.unit}).`);
+      return;
+    }
+    setCart((prevCart) => {
+      const existingIndex = prevCart.findIndex((item) => item.product.id === product.id);
+      const nextItem: CartItem = {
+        product,
+        quantity: shortcut.quantity,
+        unitPrice: shortcut.unitPrice,
+        discount: 0,
+        subUnitLabel: shortcut.subUnitLabel,
+        isCustomPrice: shortcut.isCustomPrice,
+        total: Math.max(0, shortcut.total),
+      };
+      if (existingIndex > -1) {
+        const updated = [...prevCart];
+        updated[existingIndex] = nextItem;
+        return updated;
+      }
+      return [...prevCart, nextItem];
+    });
+    setNotification({
+      type: 'success',
+      message: `⚡ Added "${product.name}" (${formatQuantityWithSubUnit(shortcut.quantity, product.unit, shortcut.subUnitLabel)} • ${formatINR(shortcut.total)})`,
+    });
+    setTimeout(() => setNotification(null), 2200);
   };
 
   // Modify quantity in cart
@@ -291,7 +365,7 @@ export const POSBillingView: React.FC<Props> = ({
             ...item,
             quantity: roundedQty,
             subUnitLabel: subUnitLabel !== undefined ? subUnitLabel : item.subUnitLabel,
-            total: Math.round(((roundedQty * item.unitPrice) - item.discount) * 100) / 100,
+            total: Math.max(0, Math.round(((roundedQty * item.unitPrice) - item.discount) * 100) / 100),
           };
         }
         return item;
@@ -299,11 +373,58 @@ export const POSBillingView: React.FC<Props> = ({
     );
   };
 
-  // Apply full item updates from WeightPriceAdjustModal
-  const updateCartItemFull = (updatedItem: CartItem) => {
-    setCart((prevCart) =>
-      prevCart.map((item) => (item.product.id === updatedItem.product.id ? updatedItem : item))
-    );
+  // Apply full item updates from WeightPriceAdjustModal & remember shortcut
+  const updateCartItemFull = async (
+    updatedItem: CartItem,
+    options?: { rememberShortcut: boolean; updateCatalogPrice: boolean }
+  ) => {
+    let itemForCart = updatedItem;
+
+    if (options?.updateCatalogPrice && updatedItem.product.id) {
+      const now = new Date().toISOString();
+      await db.products.update(updatedItem.product.id, {
+        sellingPrice: updatedItem.unitPrice,
+        updatedAt: now,
+      });
+      itemForCart = {
+        ...updatedItem,
+        product: {
+          ...updatedItem.product,
+          sellingPrice: updatedItem.unitPrice,
+          updatedAt: now,
+        },
+        isCustomPrice: false,
+      };
+      triggerBackgroundCloudSync();
+    }
+
+    setCart((prevCart) => {
+      const exists = prevCart.some((item) => item.product.id === itemForCart.product.id);
+      if (exists) {
+        return prevCart.map((item) =>
+          item.product.id === itemForCart.product.id ? itemForCart : item
+        );
+      }
+      return [...prevCart, itemForCart];
+    });
+
+    if (options?.rememberShortcut !== false && updatedItem.product.id) {
+      const nextMap = saveProductShortcut({
+        productId: updatedItem.product.id,
+        productName: updatedItem.product.name,
+        unit: updatedItem.product.unit,
+        quantity: updatedItem.quantity,
+        unitPrice: updatedItem.unitPrice,
+        total: updatedItem.total,
+        subUnitLabel: updatedItem.subUnitLabel,
+        isCustomPrice: Boolean(itemForCart.isCustomPrice),
+      });
+      setShortcutsMap(nextMap);
+    }
+  };
+
+  const handleRemoveShortcut = (productId: number, shortcutId: string) => {
+    setShortcutsMap(removeProductShortcut(productId, shortcutId));
   };
 
   // Quick preset selector (25g, 50g, 100g, 250g, etc.)
@@ -926,6 +1047,40 @@ export const POSBillingView: React.FC<Props> = ({
                 </button>
               ))}
             </div>
+
+            {/* 1-Tap Remembered Rate & Weight Shortcuts Strip */}
+            {recentGlobalShortcuts.length > 0 && (
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-700/80 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-extrabold text-amber-700 dark:text-amber-300 flex items-center gap-1 uppercase tracking-wider">
+                    <Zap className="w-3 h-3 text-amber-500" />
+                    <span>Fast Billing Shortcuts (पिछले तय रेट व वजन)</span>
+                  </span>
+                  <span className="text-slate-400">1-tap add</span>
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+                  {recentGlobalShortcuts.map((sc) => {
+                    const matchedProd = products.find((p) => p.id === sc.productId);
+                    if (!matchedProd || matchedProd.stockQuantity <= 0) return null;
+                    return (
+                      <button
+                        key={`${sc.productId}-${sc.id}`}
+                        type="button"
+                        onClick={() => applyShortcutToCart(matchedProd, sc)}
+                        className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-500 hover:text-white dark:bg-amber-950/60 dark:hover:bg-amber-600 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800 text-[11px] font-bold transition-all active:scale-95 cursor-pointer shadow-2xs"
+                        title={`Add ${matchedProd.name} (${formatQuantityWithSubUnit(sc.quantity, matchedProd.unit, sc.subUnitLabel)}) at ${formatINR(sc.total)}`}
+                      >
+                        <Zap className="w-3 h-3 text-amber-500 shrink-0" />
+                        <span className="max-w-[110px] truncate">{matchedProd.name}</span>
+                        <span className="px-1.5 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/70 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
+                          {formatQuantityWithSubUnit(sc.quantity, matchedProd.unit, sc.subUnitLabel)} • {formatINR(sc.total)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Product Cards Grid */}
@@ -998,13 +1153,28 @@ export const POSBillingView: React.FC<Props> = ({
 
                       {/* Price and Add / Quantity Stepper Button */}
                       <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between gap-1">
-                        <div>
-                          <span className="font-black text-sm text-slate-900 dark:text-white">
-                            {formatINR(product.sellingPrice)}
-                          </span>
-                          <span className="text-[10px] text-slate-400 ml-0.5">
-                            /{product.unit}
-                          </span>
+                        <div className="flex items-center gap-1 min-w-0">
+                          <div>
+                            <span className="font-black text-sm text-slate-900 dark:text-white">
+                              {formatINR(product.sellingPrice)}
+                            </span>
+                            <span className="text-[10px] text-slate-400 ml-0.5">
+                              /{product.unit}
+                            </span>
+                          </div>
+                          {!isOutOfStock && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openWeightPriceModalForProduct(product);
+                              }}
+                              className="p-1 rounded-md text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 transition-colors cursor-pointer"
+                              title="Edit weight or custom rate"
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </button>
+                          )}
                         </div>
 
                         {/* Stepper or Add pill */}
@@ -1075,6 +1245,32 @@ export const POSBillingView: React.FC<Props> = ({
                         }
                         return null;
                       })()}
+
+                      {/* Remembered Rate & Weight Shortcut Pills on Card */}
+                      {!isOutOfStock && product.id && (shortcutsMap[product.id]?.length ?? 0) > 0 && (
+                        <div
+                          className="mt-2 pt-1.5 border-t border-dashed border-amber-200 dark:border-amber-800/70 flex items-center gap-1 overflow-x-auto scrollbar-none"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {shortcutsMap[product.id].map((sc) => (
+                            <button
+                              key={sc.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                applyShortcutToCart(product, sc);
+                              }}
+                              className="px-1.5 py-0.5 rounded-md bg-amber-100 hover:bg-amber-600 hover:text-white dark:bg-amber-950/80 dark:hover:bg-amber-600 text-[10px] font-black text-amber-900 dark:text-amber-200 transition-colors cursor-pointer flex items-center gap-0.5 shrink-0 shadow-2xs"
+                              title={`1-Tap Saved: ${formatQuantityWithSubUnit(sc.quantity, product.unit, sc.subUnitLabel)} @ ${formatINR(sc.unitPrice)}/${product.unit} = ${formatINR(sc.total)}`}
+                            >
+                              <Zap className="w-2.5 h-2.5 shrink-0" />
+                              <span>
+                                {formatQuantityWithSubUnit(sc.quantity, product.unit, sc.subUnitLabel)} • {formatINR(sc.total)}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
 
                       {/* Quick fraction chips for kg, litre, g items right on catalog card */}
                       {['kg', 'litre', 'g'].includes(product.unit) && !isOutOfStock && (
@@ -1250,8 +1446,12 @@ export const POSBillingView: React.FC<Props> = ({
                             type="button"
                             onClick={() => {
                               const step = isFractional ? 0.1 : 1;
-                              const nextVal = Math.max(0.025, Math.round((item.quantity - step) * 1000) / 1000);
-                              updateQuantity(item.product.id!, nextVal);
+                              if (item.quantity <= (isFractional ? 0.05 : 1)) {
+                                updateQuantity(item.product.id!, 0);
+                              } else {
+                                const nextVal = Math.max(isFractional ? 0.025 : 0, Math.round((item.quantity - step) * 1000) / 1000);
+                                updateQuantity(item.product.id!, nextVal);
+                              }
                             }}
                             className="w-7 h-7 rounded-lg bg-slate-200 dark:bg-slate-600 flex items-center justify-center text-slate-700 dark:text-white hover:bg-slate-300 active:scale-95"
                             title="Decrease quantity"
@@ -1862,6 +2062,8 @@ export const POSBillingView: React.FC<Props> = ({
           setEditingCartItem(null);
         }}
         item={editingCartItem}
+        savedShortcuts={editingCartItem?.product.id ? shortcutsMap[editingCartItem.product.id] || [] : []}
+        onRemoveShortcut={handleRemoveShortcut}
         onSave={updateCartItemFull}
       />
 
