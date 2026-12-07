@@ -413,6 +413,7 @@ export function App() {
             onClose={() => setIsReceiptOpen(false)}
             invoice={activeReceiptInvoice}
             settings={settings}
+            onInvoiceUpdated={(updated) => setActiveReceiptInvoice(updated)}
           />
         </Suspense>
       )}

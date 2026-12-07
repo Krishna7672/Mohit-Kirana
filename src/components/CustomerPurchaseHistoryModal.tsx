@@ -7,6 +7,7 @@ import {
   getWhatsAppClickUrl,
   getSmsClickUrl
 } from '../utils/notifications';
+import { ReturnProductModal } from './ReturnProductModal';
 import {
   X,
   MessageCircle,
@@ -15,12 +16,8 @@ import {
   Copy,
   Check,
   ShoppingBag,
-  Calendar,
-  CreditCard,
-  FileText,
   Clock,
-  ExternalLink,
-  ChevronRight
+  PackagePlus
 } from 'lucide-react';
 
 interface Props {
@@ -41,6 +38,7 @@ export const CustomerPurchaseHistoryModal: React.FC<Props> = ({
   onOpenSingleInvoice,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [returnInvoice, setReturnInvoice] = useState<Invoice | null>(null);
 
   // Invoices for this customer, sorted latest first
   const customerInvoices = useMemo(() => {
@@ -51,7 +49,9 @@ export const CustomerPurchaseHistoryModal: React.FC<Props> = ({
   }, [customer, invoices]);
 
   const totalSpent = useMemo(() => {
-    return customerInvoices.reduce((sum, inv) => sum + inv.totalAmount, 0);
+    return customerInvoices
+      .filter((inv) => inv.status === 'completed')
+      .reduce((sum, inv) => sum + inv.totalAmount, 0);
   }, [customerInvoices]);
 
   if (!isOpen || !customer) return null;
@@ -221,6 +221,17 @@ export const CustomerPurchaseHistoryModal: React.FC<Props> = ({
                       <span className="font-black text-slate-900 dark:text-white text-sm">
                         {formatINR(inv.totalAmount)}
                       </span>
+                      {inv.status === 'completed' && (
+                        <button
+                          type="button"
+                          onClick={() => setReturnInvoice(inv)}
+                          className="px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                          title="Return item from this bill"
+                        >
+                          <PackagePlus className="w-3 h-3" />
+                          <span>Return</span>
+                        </button>
+                      )}
                       {onOpenSingleInvoice && (
                         <button
                           onClick={() => onOpenSingleInvoice(inv)}
@@ -260,6 +271,12 @@ export const CustomerPurchaseHistoryModal: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      <ReturnProductModal
+        isOpen={Boolean(returnInvoice)}
+        onClose={() => setReturnInvoice(null)}
+        invoice={returnInvoice}
+      />
     </div>
   );
 };

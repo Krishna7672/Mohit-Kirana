@@ -5,30 +5,16 @@ import { triggerBackgroundCloudSync } from '../db/supabaseSync';
 import type { Invoice, StoreSettings } from '../types';
 import { formatINR, formatDate, formatDateTime, getLocalDateKey } from '../utils/formatters';
 import { exportInvoicesCSV } from '../utils/csv';
+import { ReturnProductModal } from '../components/ReturnProductModal';
 import {
-  BarChart3,
-  TrendingUp,
-  Download,
-  Printer,
-  Calendar,
-  Layers,
-  CreditCard,
   RotateCcw,
   AlertTriangle,
-  Users,
   Eye,
-  CheckCircle2,
-  XCircle,
-  HelpCircle
+  PackagePlus
 } from 'lucide-react';
 import {
   ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
   Tooltip,
-  CartesianGrid,
   PieChart,
   Pie,
   Cell
@@ -47,35 +33,42 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
   // Date Range filter
   const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'month' | 'all'>('month');
 
-  // Refund Confirmation Modal
+  // Refund & Partial Product Return Modals
   const [refundingInvoice, setRefundingInvoice] = useState<Invoice | null>(null);
+  const [returnItemInvoice, setReturnItemInvoice] = useState<Invoice | null>(null);
   const [refundReason, setRefundReason] = useState('');
   const [isRefunding, setIsRefunding] = useState(false);
 
   // Active tab inside reports
   const [reportTab, setReportTab] = useState<'sales' | 'products' | 'categories' | 'refunds'>('sales');
 
-  // Filtered invoices based on date range
+  // Filtered invoices based on date range, ALWAYS sorted newest bills first
   const filteredInvoices = useMemo(() => {
     const now = new Date();
     const todayStr = getLocalDateKey(now);
 
-    return invoices.filter((inv) => {
-      if (dateFilter === 'today') {
-        return getLocalDateKey(inv.date) === todayStr;
-      }
-      if (dateFilter === 'week') {
-        const weekAgo = new Date();
-        weekAgo.setDate(now.getDate() - 7);
-        return new Date(inv.date) >= weekAgo;
-      }
-      if (dateFilter === 'month') {
-        const monthAgo = new Date();
-        monthAgo.setMonth(now.getMonth() - 1);
-        return new Date(inv.date) >= monthAgo;
-      }
-      return true;
-    });
+    return invoices
+      .filter((inv) => {
+        if (dateFilter === 'today') {
+          return getLocalDateKey(inv.date) === todayStr;
+        }
+        if (dateFilter === 'week') {
+          const weekAgo = new Date();
+          weekAgo.setDate(now.getDate() - 7);
+          return new Date(inv.date) >= weekAgo;
+        }
+        if (dateFilter === 'month') {
+          const monthAgo = new Date();
+          monthAgo.setMonth(now.getMonth() - 1);
+          return new Date(inv.date) >= monthAgo;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const diff = new Date(b.date).getTime() - new Date(a.date).getTime();
+        if (diff !== 0) return diff;
+        return (b.id || 0) - (a.id || 0);
+      });
   }, [invoices, dateFilter]);
 
   // Aggregated KPIs
@@ -373,7 +366,7 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
       </div>
 
       {/* Tabs Inside Reports */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-2 text-xs font-bold">
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-2 text-xs font-bold overflow-x-auto scrollbar-none">
         {[
           { id: 'sales', label: `Invoices (${filteredInvoices.length})` },
           { id: 'products', label: `Product-wise Performance (${reportStats.productData.length})` },
@@ -383,10 +376,10 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
           <button
             key={tab.id}
             onClick={() => setReportTab(tab.id as any)}
-            className={`px-4 py-2 rounded-xl transition-all ${
+            className={`px-4 py-2 rounded-xl whitespace-nowrap transition-all cursor-pointer ${
               reportTab === tab.id
                 ? 'bg-kirana-700 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             {tab.label}
@@ -394,91 +387,187 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
         ))}
       </div>
 
-      {/* Tab 1: Sales Invoices List */}
+      {/* Tab 1: Sales Invoices List (Newest First) */}
       {reportTab === 'sales' && (
         <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            {filteredInvoices.length === 0 ? (
-              <div className="py-16 text-center text-slate-400 text-xs">
-                No invoices found in this time range.
-              </div>
-            ) : (
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-700">
-                  <tr>
-                    <th className="py-3 px-4">Invoice #</th>
-                    <th className="py-3 px-4">Date & Time</th>
-                    <th className="py-3 px-4">Customer</th>
-                    <th className="py-3 px-4">Payment</th>
-                    <th className="py-3 px-4 text-right">Revenue</th>
-                    <th className="py-3 px-4 text-right">Profit</th>
-                    <th className="py-3 px-4 text-center">Status</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                  {filteredInvoices.map((inv) => (
-                    <tr
-                      key={inv.id}
-                      className={`hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors ${
-                        inv.status === 'refunded' ? 'opacity-60 bg-red-50/30' : ''
-                      }`}
-                    >
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
-                        {inv.invoiceNumber}
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                        {formatDateTime(inv.date)}
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">
-                        {inv.customerName}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700">
-                          {inv.paymentMethod}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right font-black text-slate-900 dark:text-white">
-                        {formatINR(inv.totalAmount)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-bold text-emerald-600">
-                        {formatINR(inv.profit || 0)}
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold capitalize ${
-                            inv.status === 'completed'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-red-100 text-red-800'
-                          }`}
-                        >
-                          {inv.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
-                        <button
-                          onClick={() => onOpenReceipt(inv)}
-                          className="p-1.5 text-kirana-700 hover:bg-kirana-50 rounded-lg"
-                          title="Print / View Receipt"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        {inv.status === 'completed' && (
-                          <button
-                            onClick={() => setRefundingInvoice(inv)}
-                            className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
-                            title="Refund & Restock Invoice"
+          {filteredInvoices.length === 0 ? (
+            <div className="py-16 text-center text-slate-400 text-xs">
+              No invoices found in this time range.
+            </div>
+          ) : (
+            <div>
+              {/* Mobile Cards View (Newest First) */}
+              <div className="md:hidden space-y-2.5 p-2.5 bg-[#faf8ff] dark:bg-slate-900">
+                {filteredInvoices.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className={`p-3.5 rounded-2xl bg-white dark:bg-slate-800 border shadow-xs space-y-2.5 ${
+                      inv.status === 'refunded'
+                        ? 'opacity-70 border-rose-200 dark:border-rose-900/50'
+                        : 'border-[#eaedff] dark:border-slate-700/60'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                            #{inv.invoiceNumber}
+                          </span>
+                          <span
+                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase ${
+                              inv.status === 'completed'
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                            }`}
                           >
-                            <RotateCcw className="w-4 h-4" />
+                            {inv.status}
+                          </span>
+                          <span className="uppercase text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                            {inv.paymentMethod}
+                          </span>
+                        </div>
+                        <h4 className="font-bold text-xs text-[#003820] dark:text-emerald-400 mt-0.5 truncate">
+                          {inv.customerName}
+                        </h4>
+                        <p className="text-[10px] text-slate-400 font-mono">
+                          {formatDateTime(inv.date)} • {inv.items.length} items
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="font-mono text-sm font-black text-[#003820] dark:text-white block">
+                          {formatINR(inv.totalAmount)}
+                        </span>
+                        <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                          Profit: {formatINR(inv.profit || 0)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-dashed border-slate-100 dark:border-slate-700 flex items-center justify-between gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => onOpenReceipt(inv)}
+                        className="px-2.5 py-1 bg-[#eaedff] hover:bg-[#dae2fd] dark:bg-slate-700 text-[#003820] dark:text-slate-200 font-bold text-[11px] rounded-full flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>View Bill</span>
+                      </button>
+                      {inv.status === 'completed' && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setReturnItemInvoice(inv)}
+                            className="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 font-bold text-[11px] rounded-full flex items-center gap-1 cursor-pointer"
+                          >
+                            <PackagePlus className="w-3 h-3" />
+                            <span>Return Product</span>
                           </button>
-                        )}
-                      </td>
+                          <button
+                            type="button"
+                            onClick={() => setRefundingInvoice(inv)}
+                            className="px-2.5 py-1 bg-rose-100 hover:bg-rose-200 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold text-[11px] rounded-full flex items-center gap-1 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Full Refund</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-700">
+                    <tr>
+                      <th className="py-3 px-4">Invoice #</th>
+                      <th className="py-3 px-4">Date &amp; Time</th>
+                      <th className="py-3 px-4">Customer</th>
+                      <th className="py-3 px-4">Payment</th>
+                      <th className="py-3 px-4 text-right">Revenue</th>
+                      <th className="py-3 px-4 text-right">Profit</th>
+                      <th className="py-3 px-4 text-center">Status</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    {filteredInvoices.map((inv) => (
+                      <tr
+                        key={inv.id}
+                        className={`hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors ${
+                          inv.status === 'refunded' ? 'opacity-60 bg-red-50/30 dark:bg-red-950/20' : ''
+                        }`}
+                      >
+                        <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
+                          {inv.invoiceNumber}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          {formatDateTime(inv.date)}
+                        </td>
+                        <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">
+                          {inv.customerName}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700">
+                            {inv.paymentMethod}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right font-black text-slate-900 dark:text-white">
+                          {formatINR(inv.totalAmount)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                          {formatINR(inv.profit || 0)}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold capitalize ${
+                              inv.status === 'completed'
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
+                            }`}
+                          >
+                            {inv.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              onClick={() => onOpenReceipt(inv)}
+                              className="p-1.5 text-kirana-700 dark:text-emerald-400 hover:bg-kirana-50 dark:hover:bg-slate-700 rounded-lg cursor-pointer"
+                              title="Print / View Receipt"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            {inv.status === 'completed' && (
+                              <>
+                                <button
+                                  onClick={() => setReturnItemInvoice(inv)}
+                                  className="px-2 py-1 text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100/80 hover:bg-amber-200 dark:bg-amber-950/60 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                                  title="Return specific item(s), add back to stock & update bill"
+                                >
+                                  <PackagePlus className="w-3.5 h-3.5" />
+                                  <span>Return Item</span>
+                                </button>
+                                <button
+                                  onClick={() => setRefundingInvoice(inv)}
+                                  className="p-1.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg cursor-pointer"
+                                  title="Full Refund & Restock Invoice"
+                                >
+                                  <RotateCcw className="w-4 h-4" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -670,6 +759,13 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
           </div>
         </div>
       )}
+
+      {/* Partial / Item-Level Return Product Modal */}
+      <ReturnProductModal
+        isOpen={Boolean(returnItemInvoice)}
+        onClose={() => setReturnItemInvoice(null)}
+        invoice={returnItemInvoice}
+      />
     </div>
   );
 };

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { Invoice, StoreSettings } from '../types';
 import { formatINR, formatDate, formatDateTime, formatQuantityWithSubUnit } from '../utils/formatters';
 import { buildReceiptMessage, getWhatsAppClickUrl, getSmsClickUrl } from '../utils/notifications';
+import { ReturnProductModal } from './ReturnProductModal';
 import {
   X,
   Printer,
@@ -11,7 +12,8 @@ import {
   Copy,
   Check,
   FileText,
-  AlertCircle
+  AlertCircle,
+  PackagePlus
 } from 'lucide-react';
 
 interface Props {
@@ -19,17 +21,20 @@ interface Props {
   onClose: () => void;
   invoice: Invoice | null;
   settings: StoreSettings;
+  onInvoiceUpdated?: (updatedInvoice: Invoice) => void;
 }
 
 export const ReceiptModal: React.FC<Props> = ({
   isOpen,
   onClose,
   invoice,
-  settings
+  settings,
+  onInvoiceUpdated
 }) => {
   const [printFormat, setPrintFormat] = useState<'thermal' | 'a4'>('thermal');
   const [customPhone, setCustomPhone] = useState('');
   const [copied, setCopied] = useState(false);
+  const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
 
   if (!isOpen || !invoice) return null;
 
@@ -114,14 +119,27 @@ export const ReceiptModal: React.FC<Props> = ({
             </button>
           </div>
 
-          {/* Quick Print Button */}
-          <button
-            onClick={handlePrint}
-            className="flex items-center gap-1.5 px-4 py-2 bg-kirana-700 hover:bg-kirana-800 text-white rounded-lg text-xs font-bold shadow-sm transition-all active:scale-95"
-          >
-            <Printer className="w-4 h-4" />
-            Print Receipt
-          </button>
+          {/* Quick Actions: Return Product & Print */}
+          <div className="flex items-center gap-2">
+            {invoice.status === 'completed' && (
+              <button
+                type="button"
+                onClick={() => setIsReturnModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-2 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                title="Return item from this bill, restore stock & update bill"
+              >
+                <PackagePlus className="w-4 h-4" />
+                <span>Return Product</span>
+              </button>
+            )}
+            <button
+              onClick={handlePrint}
+              className="flex items-center gap-1.5 px-4 py-2 bg-kirana-700 hover:bg-kirana-800 text-white rounded-lg text-xs font-bold shadow-sm transition-all active:scale-95 cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              Print Receipt
+            </button>
+          </div>
         </div>
 
         {/* Printable Paper Preview */}
@@ -488,6 +506,15 @@ export const ReceiptModal: React.FC<Props> = ({
           </div>
         </div>
       </div>
+
+      <ReturnProductModal
+        isOpen={isReturnModalOpen}
+        onClose={() => setIsReturnModalOpen(false)}
+        invoice={invoice}
+        onSuccess={(updated) => {
+          if (onInvoiceUpdated) onInvoiceUpdated(updated);
+        }}
+      />
     </div>
   );
 };
