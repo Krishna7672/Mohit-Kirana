@@ -104,15 +104,19 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
     });
   }, [purchases, searchQuery, statusFilter]);
 
-  // Filtered suppliers
+  // Filtered suppliers (sorted A -> Z alphabetically)
   const filteredSuppliers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return suppliers;
-    return suppliers.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        (s.phone && s.phone.includes(q)) ||
-        (s.address && s.address.toLowerCase().includes(q))
+    const list = !q
+      ? suppliers
+      : suppliers.filter(
+          (s) =>
+            s.name.toLowerCase().includes(q) ||
+            (s.phone && s.phone.includes(q)) ||
+            (s.address && s.address.toLowerCase().includes(q))
+        );
+    return [...list].sort((a, b) =>
+      a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true })
     );
   }, [suppliers, searchQuery]);
 
@@ -130,26 +134,30 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
     });
 
     return {
-      totalPurchasesAmt,
-      totalPaidAmt,
-      totalPendingAmt,
+      totalPurchasesAmt: Math.round(totalPurchasesAmt * 100) / 100,
+      totalPaidAmt: Math.round(totalPaidAmt * 100) / 100,
+      totalPendingAmt: Math.round(totalPendingAmt * 100) / 100,
       totalBills: purchases.length,
     };
   }, [purchases]);
 
-  // Filtered products list for product search dropdown
+  // Filtered products list for product search dropdown (always A -> Z alphabetical)
   const filteredProducts = useMemo(() => {
-    if (!productSearch.trim()) return products;
     const q = productSearch.toLowerCase().trim();
-    return products.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.barcode && p.barcode.includes(q)) ||
-        (p.sku && p.sku.toLowerCase().includes(q))
+    const list = !q
+      ? products
+      : products.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            (p.barcode && p.barcode.includes(q)) ||
+            (p.sku && p.sku.toLowerCase().includes(q))
+        );
+    return [...list].sort((a, b) =>
+      a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true })
     );
   }, [products, productSearch]);
 
-  // Add Item to current inward bill
+  // Add Item to current inward bill (merges duplicate product rows cleanly)
   const handleAddItemToInward = () => {
     if (!selectedProductId) return;
     const prod = products.find((p) => p.id === Number(selectedProductId));
@@ -164,17 +172,35 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
       return;
     }
 
-    setInwardItems((prev) => [
-      ...prev,
-      {
-        productId: prod.id!,
-        productName: prod.name,
-        unit: prod.unit,
-        quantity: qty,
-        costPrice: cost,
-        total: qty * cost,
-      },
-    ]);
+    const roundedQty = Math.round(qty * 1000) / 1000;
+    const roundedCost = Math.round(cost * 100) / 100;
+
+    setInwardItems((prev) => {
+      const existingIdx = prev.findIndex((it) => it.productId === prod.id);
+      if (existingIdx > -1) {
+        const updated = [...prev];
+        const prevItem = updated[existingIdx];
+        const combinedQty = Math.round((prevItem.quantity + roundedQty) * 1000) / 1000;
+        updated[existingIdx] = {
+          ...prevItem,
+          quantity: combinedQty,
+          costPrice: roundedCost,
+          total: Math.round(combinedQty * roundedCost * 100) / 100,
+        };
+        return updated;
+      }
+      return [
+        ...prev,
+        {
+          productId: prod.id!,
+          productName: prod.name,
+          unit: prod.unit,
+          quantity: roundedQty,
+          costPrice: roundedCost,
+          total: Math.round(roundedQty * roundedCost * 100) / 100,
+        },
+      ];
+    });
 
     setSelectedProductId('');
     setItemQuantity('10');
@@ -182,12 +208,28 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
     setProductSearch('');
   };
 
+  const handleUpdateInwardItem = (index: number, newQty: number, newCost: number) => {
+    setInwardItems((prev) =>
+      prev.map((item, idx) => {
+        if (idx !== index) return item;
+        const safeQty = Math.max(0.001, Math.round((isNaN(newQty) ? item.quantity : newQty) * 1000) / 1000);
+        const safeCost = Math.max(0, Math.round((isNaN(newCost) ? item.costPrice : newCost) * 100) / 100);
+        return {
+          ...item,
+          quantity: safeQty,
+          costPrice: safeCost,
+          total: Math.round(safeQty * safeCost * 100) / 100,
+        };
+      })
+    );
+  };
+
   const handleRemoveItem = (index: number) => {
     setInwardItems((prev) => prev.filter((_, i) => i !== index));
   };
 
   const inwardTotalCost = useMemo(() => {
-    return inwardItems.reduce((sum, item) => sum + item.total, 0);
+    return Math.round(inwardItems.reduce((sum, item) => sum + item.total, 0) * 100) / 100;
   }, [inwardItems]);
 
   // Quick Add New Product
@@ -198,9 +240,9 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
       return;
     }
 
-    const cost = parseFloat(newProdCost) || 0;
-    const selling = parseFloat(newProdSelling) || (cost > 0 ? Math.round(cost * 1.15) : 0);
-    const minStock = parseFloat(newProdMinStock) || 5;
+    const cost = Math.max(0, parseFloat(newProdCost) || 0);
+    const selling = Math.max(0, parseFloat(newProdSelling) || (cost > 0 ? Math.round(cost * 1.15) : 0));
+    const minStock = Math.max(0, parseFloat(newProdMinStock) || 5);
 
     const newProduct: Omit<Product, 'id'> = {
       name: newProdName.trim(),
@@ -223,11 +265,14 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
     setItemCost(cost.toString());
     setItemQuantity('10');
     setIsQuickAddProductOpen(false);
+    triggerBackgroundCloudSync();
 
     // Reset quick form
     setNewProdName('');
+    setNewProdCategory('Groceries');
     setNewProdCost('');
     setNewProdSelling('');
+    setNewProdMinStock('5');
   };
 
   // Complete Stock Inward
@@ -252,7 +297,12 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
         ? inwardTotalCost
         : paymentStatus === 'pending'
         ? 0
-        : Math.min(inwardTotalCost, Math.max(0, parseFloat(paidAmount) || 0));
+        : Math.round(Math.min(inwardTotalCost, Math.max(0, parseFloat(paidAmount) || 0)) * 100) / 100;
+
+    if (paymentStatus === 'partial' && (isNaN(parseFloat(paidAmount)) || parseFloat(paidAmount) <= 0)) {
+      alert('Please enter the partial amount paid now (greater than ₹0), or choose Payment Pending.');
+      return;
+    }
 
     let createdPurchaseId: number | null = null;
 
@@ -285,7 +335,7 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
       for (const item of inwardItems) {
         const prod = await db.products.get(item.productId);
         if (prod) {
-          const newQty = prod.stockQuantity + item.quantity;
+          const newQty = Math.round((prod.stockQuantity + item.quantity) * 1000) / 1000;
           await db.products.update(prod.id!, {
             stockQuantity: newQty,
             purchasePrice: item.costPrice > 0 ? item.costPrice : prod.purchasePrice,
@@ -306,21 +356,22 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
       }
 
       // 3. Update supplier total purchases & pending balance
-      const pendingAdded = Math.max(0, inwardTotalCost - finalPaid);
+      const pendingAdded = Math.max(0, Math.round((inwardTotalCost - finalPaid) * 100) / 100);
       await db.suppliers.update(supplier.id!, {
-        totalPurchases: (supplier.totalPurchases || 0) + inwardTotalCost,
-        pendingBalance: (supplier.pendingBalance || 0) + pendingAdded,
+        totalPurchases: Math.round(((supplier.totalPurchases || 0) + inwardTotalCost) * 100) / 100,
+        pendingBalance: Math.round(((supplier.pendingBalance || 0) + pendingAdded) * 100) / 100,
       });
 
       // Automatically open view modal with bill message
       setViewingPurchase(newPurchase);
     });
 
-    // Reset Form
+    // Reset Form cleanly
     setIsNewInwardOpen(false);
     setSelectedSupplierId('');
     setPurchaseInvoiceNo('');
     setInwardItems([]);
+    setPaymentStatus('paid');
     setPaidAmount('');
     setInwardNotes('');
     setProductSearch('');
@@ -370,10 +421,10 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
       : (viewingPurchase.paidAmount || 0);
 
     const remainingDue = Math.max(0, viewingPurchase.totalCost - currentPaid);
-    const actualPayment = Math.min(payNow, remainingDue);
+    const actualPayment = Math.round(Math.min(payNow, remainingDue) * 100) / 100;
 
-    const newPaidTotal = currentPaid + actualPayment;
-    const newStatus: 'paid' | 'partial' = newPaidTotal >= viewingPurchase.totalCost ? 'paid' : 'partial';
+    const newPaidTotal = Math.round((currentPaid + actualPayment) * 100) / 100;
+    const newStatus: 'paid' | 'partial' = newPaidTotal >= viewingPurchase.totalCost - 0.01 ? 'paid' : 'partial';
 
     await db.transaction('rw', [db.purchases, db.suppliers], async () => {
       await db.purchases.update(viewingPurchase.id!, {
@@ -384,7 +435,7 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
       const sup = await db.suppliers.get(viewingPurchase.supplierId);
       if (sup) {
         await db.suppliers.update(sup.id!, {
-          pendingBalance: Math.max(0, (sup.pendingBalance || 0) - actualPayment),
+          pendingBalance: Math.max(0, Math.round(((sup.pendingBalance || 0) - actualPayment) * 100) / 100),
         });
       }
     });
@@ -428,11 +479,11 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
     const sup = suppliers.find((s) => s.id === viewingPurchase.supplierId);
     const phone = viewingPurchase.supplierPhone || sup?.phone || '';
     const url = getSmsClickUrl(phone, activeBillMessage);
-    window.open(url, '_blank', 'noopener,noreferrer');
+    window.location.href = url;
   };
 
   return (
-    <div className="space-y-6 pb-20 lg:pb-8">
+    <div className="space-y-6 pb-24 lg:pb-8">
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -609,7 +660,7 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">#{pur.purchaseInvoiceNo}</span>
-                                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full uppercase ${isPaid ? 'bg-emerald-100 text-emerald-800' : isPartial ? 'bg-orange-100 text-orange-800' : 'bg-rose-100 text-rose-800'}`}>
+                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase ${isPaid ? 'bg-emerald-100 text-emerald-800' : isPartial ? 'bg-orange-100 text-orange-800' : 'bg-rose-100 text-rose-800'}`}>
                                   {isPaid ? 'Paid' : isPartial ? 'Partial' : 'Credit Due'}
                                 </span>
                               </div>
@@ -745,71 +796,138 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
       {/* Suppliers Directory Tab */}
       {activeTab === 'suppliers' && (
         <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            {filteredSuppliers.length === 0 ? (
-              <div className="py-16 text-center text-slate-400 text-xs">
-                No suppliers match your search. Click &ldquo;Add Supplier&rdquo; to register wholesale distributors.
-              </div>
-            ) : (
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-700">
-                  <tr>
-                    <th className="py-3 px-4">Supplier Name</th>
-                    <th className="py-3 px-4">Contact Phone</th>
-                    <th className="py-3 px-4">Address / Godown</th>
-                    <th className="py-3 px-4">GSTIN</th>
-                    <th className="py-3 px-4 text-right">Lifetime Purchases</th>
-                    <th className="py-3 px-4 text-right">Pending Balance (उधारी)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                  {filteredSuppliers.map((sup) => (
-                    <tr
-                      key={sup.id}
-                      className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors"
-                    >
-                      <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
-                        {sup.name}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
-                        {sup.phone ? (
-                          <a
-                            href={`tel:${sup.phone}`}
-                            className="text-kirana-600 dark:text-kirana-400 hover:underline flex items-center gap-1"
-                          >
-                            <Phone className="w-3 h-3" />
-                            <span>{sup.phone}</span>
-                          </a>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 max-w-[200px] truncate">
-                        {sup.address || '—'}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-500 text-[10px]">
-                        {sup.gstin || '—'}
-                      </td>
-                      <td className="py-3 px-4 text-right font-bold text-slate-900 dark:text-white">
-                        {formatINR(sup.totalPurchases || 0)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-black">
+          {filteredSuppliers.length === 0 ? (
+            <div className="py-16 text-center text-slate-400 text-xs">
+              No suppliers match your search. Click &ldquo;Add Supplier&rdquo; to register wholesale distributors.
+            </div>
+          ) : (
+            <div>
+              {/* Mobile Cards Stream for Suppliers */}
+              <div className="md:hidden space-y-2.5 p-2 bg-[#faf8ff] dark:bg-slate-900">
+                {filteredSuppliers.map((sup) => (
+                  <div
+                    key={sup.id}
+                    className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-[#eaedff] dark:border-slate-700/60 shadow-xs space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-sm text-[#003820] dark:text-white truncate">
+                          {sup.name}
+                        </h4>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {sup.address || 'Wholesale Distributor'}
+                          {sup.gstin ? ` • GSTIN: ${sup.gstin}` : ''}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-[10px] text-slate-400 block">Pending Due</span>
                         {(sup.pendingBalance || 0) > 0 ? (
-                          <span className="text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded">
+                          <span className="font-mono text-xs font-black text-rose-600 dark:text-rose-400">
                             {formatINR(sup.pendingBalance)}
                           </span>
                         ) : (
-                          <span className="text-emerald-600 dark:text-emerald-400">
+                          <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                             ₹0 (Cleared)
                           </span>
                         )}
-                      </td>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-dashed border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Total Bills: <strong className="text-slate-800 dark:text-white">{formatINR(sup.totalPurchases || 0)}</strong>
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {sup.phone && (
+                          <>
+                            <a
+                              href={`tel:${sup.phone}`}
+                              className="px-2.5 py-1 rounded-full bg-[#eaedff] dark:bg-slate-700 text-[#003820] dark:text-slate-200 font-bold text-[11px] flex items-center gap-1"
+                            >
+                              <Phone className="w-3 h-3" />
+                              <span>Call</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const msg = `Namaste ${sup.name} ji, this is from ${settings.shopName}.`;
+                                window.open(getWhatsAppClickUrl(sup.phone, msg), '_blank', 'noopener,noreferrer');
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              <span>WhatsApp</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View for Suppliers */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-700">
+                    <tr>
+                      <th className="py-3 px-4">Supplier Name</th>
+                      <th className="py-3 px-4">Contact Phone</th>
+                      <th className="py-3 px-4">Address / Godown</th>
+                      <th className="py-3 px-4">GSTIN</th>
+                      <th className="py-3 px-4 text-right">Lifetime Purchases</th>
+                      <th className="py-3 px-4 text-right">Pending Balance (उधारी)</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    {filteredSuppliers.map((sup) => (
+                      <tr
+                        key={sup.id}
+                        className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors"
+                      >
+                        <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
+                          {sup.name}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
+                          {sup.phone ? (
+                            <a
+                              href={`tel:${sup.phone}`}
+                              className="text-kirana-600 dark:text-kirana-400 hover:underline flex items-center gap-1"
+                            >
+                              <Phone className="w-3 h-3" />
+                              <span>{sup.phone}</span>
+                            </a>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 max-w-[200px] truncate">
+                          {sup.address || '—'}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-slate-500 text-[10px]">
+                          {sup.gstin || '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold text-slate-900 dark:text-white">
+                          {formatINR(sup.totalPurchases || 0)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-black">
+                          {(sup.pendingBalance || 0) > 0 ? (
+                            <span className="text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded">
+                              {formatINR(sup.pendingBalance)}
+                            </span>
+                          ) : (
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              ₹0 (Cleared)
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -843,19 +961,21 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
                       + New Supplier
                     </button>
                   </div>
-                  <select
-                    required
-                    value={selectedSupplierId}
-                    onChange={(e) => setSelectedSupplierId(e.target.value ? Number(e.target.value) : '')}
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 font-semibold"
-                  >
-                    <option value="">Select Supplier...</option>
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} {s.phone ? `(${s.phone})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    <select
+                      required
+                      value={selectedSupplierId}
+                      onChange={(e) => setSelectedSupplierId(e.target.value ? Number(e.target.value) : '')}
+                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
+                    >
+                      <option value="">Select Supplier...</option>
+                      {[...suppliers]
+                        .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} {s.phone ? `(${s.phone})` : ''}
+                          </option>
+                        ))}
+                    </select>
                 </div>
 
                 <div className="space-y-1">
@@ -895,8 +1015,19 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
                       type="text"
                       placeholder="Type to filter product name / barcode..."
                       value={productSearch}
-                      onChange={(e) => setProductSearch(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-[11px]"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setProductSearch(val);
+                        const q = val.toLowerCase().trim();
+                        if (q) {
+                          const exactBarcode = products.find((p) => p.barcode === val.trim());
+                          if (exactBarcode?.id) {
+                            setSelectedProductId(exactBarcode.id);
+                            setItemCost(exactBarcode.purchasePrice.toString());
+                          }
+                        }
+                      }}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-[11px]"
                     />
                     <select
                       value={selectedProductId}
@@ -908,15 +1039,36 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
                           if (p) setItemCost(p.purchasePrice.toString());
                         }
                       }}
-                      className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 font-medium"
+                      className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium"
                     >
-                      <option value="">Choose item ({filteredProducts.length} items available)...</option>
+                      <option value="">Choose item ({filteredProducts.length} items, A–Z)...</option>
                       {filteredProducts.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name} ({p.unit}) — Current Stock: {p.stockQuantity}
+                          {p.name} ({p.unit}) — Stock: {p.stockQuantity}
                         </option>
                       ))}
                     </select>
+                    {productSearch.trim() && filteredProducts.length > 0 && (
+                      <div className="max-h-28 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 divide-y divide-slate-100 dark:divide-slate-700">
+                        {filteredProducts.slice(0, 6).map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedProductId(p.id!);
+                              setItemCost(p.purchasePrice.toString());
+                              setProductSearch('');
+                            }}
+                            className={`w-full px-2.5 py-1.5 text-left text-[11px] flex items-center justify-between hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer ${
+                              selectedProductId === p.id ? 'bg-emerald-50 dark:bg-emerald-950/60 font-bold' : ''
+                            }`}
+                          >
+                            <span className="truncate font-semibold text-slate-800 dark:text-white">{p.name}</span>
+                            <span className="text-[10px] text-slate-400 shrink-0 ml-2">Stock: {p.stockQuantity} {p.unit}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="sm:col-span-3 space-y-1">
@@ -968,23 +1120,41 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
                 ) : (
                   <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-700">
                     {inwardItems.map((item, idx) => (
-                      <div key={idx} className="p-3 flex items-center justify-between bg-white dark:bg-slate-800">
-                        <div>
-                          <span className="font-bold text-slate-800 dark:text-white block">
+                      <div key={item.productId} className="p-3 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-800">
+                        <div className="min-w-0 flex-1">
+                          <span className="font-bold text-slate-800 dark:text-white block truncate">
                             {item.productName}
                           </span>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                            {item.quantity} {item.unit} × {formatINR(item.costPrice)}
-                          </span>
+                          <div className="flex items-center gap-1.5 mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0.001"
+                              value={item.quantity}
+                              onChange={(e) => handleUpdateInwardItem(idx, parseFloat(e.target.value), item.costPrice)}
+                              className="w-16 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 font-bold text-slate-800 dark:text-white text-[11px]"
+                              title="Edit quantity"
+                            />
+                            <span>{item.unit} × ₹</span>
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={item.costPrice}
+                              onChange={(e) => handleUpdateInwardItem(idx, item.quantity, parseFloat(e.target.value))}
+                              className="w-20 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 font-mono font-bold text-slate-800 dark:text-white text-[11px]"
+                              title="Edit cost per unit"
+                            />
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 shrink-0">
                           <span className="font-black text-slate-900 dark:text-white">
                             {formatINR(item.total)}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(idx)}
-                            className="text-red-500 hover:text-red-700 p-1.5 hover:bg-red-50 rounded-lg cursor-pointer"
+                            className="text-red-500 hover:text-red-700 p-1.5 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg cursor-pointer"
                             title="Remove"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1082,7 +1252,7 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
 
       {/* Quick Add New Product Modal */}
       {isQuickAddProductOpen && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-700 space-y-4 text-xs">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="font-extrabold text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
@@ -1137,7 +1307,11 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
                     <option value="ml">Millilitre (ml)</option>
                     <option value="piece">Piece (pc)</option>
                     <option value="box">Box</option>
+                    <option value="bottle">Bottle</option>
+                    <option value="carton">Carton</option>
                     <option value="dozen">Dozen</option>
+                    <option value="pack4">Pack of 4</option>
+                    <option value="patti">Patti / लड़ी</option>
                   </select>
                 </div>
               </div>
@@ -1191,7 +1365,7 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
 
       {/* Supplier Modal */}
       {isSupplierModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-700 space-y-4 text-xs">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="font-bold text-slate-900 dark:text-white text-sm">Add New Supplier (आपूर्तिकर्ता)</h3>
@@ -1383,7 +1557,7 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
                           max={Math.max(0, viewingPurchase.totalCost - (viewingPurchase.paidAmount || 0))}
                           value={paymentAmountInput}
                           onChange={(e) => setPaymentAmountInput(e.target.value)}
-                          className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold font-mono"
+                          className="flex-1 px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold font-mono"
                         />
                         <button
                           type="submit"

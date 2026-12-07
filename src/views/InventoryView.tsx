@@ -41,10 +41,11 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
   const products = useLiveQuery(() => db.products.toArray()) || [];
   const stockMovements = useLiveQuery(() => db.stockMovements.reverse().limit(50).toArray()) || [];
 
-  // Filters & Search
+  // Filters, Search & Alphabetical Sort
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [stockStatusFilter, setStockStatusFilter] = useState<'all' | 'low' | 'out' | 'expiring' | 'archived'>('all');
+  const [sortOrder, setSortOrder] = useState<'az' | 'za' | 'low_stock' | 'high_value'>('az');
   
   // Scanner state
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -180,7 +181,9 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
       }
     });
 
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true })
+    );
   }, [products]);
 
   // Intelligent unit & bulk quantity deduction for loose Kirana items
@@ -506,14 +509,14 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
     let change = 0;
 
     if (adjustType === 'manual_in') {
-      newStock = current + qty;
+      newStock = Math.round((current + qty) * 1000) / 1000;
       change = qty;
     } else {
       if (qty > current) {
         alert(`Cannot reduce more than current stock (${current} ${adjustingProduct.unit})`);
         return;
       }
-      newStock = current - qty;
+      newStock = Math.max(0, Math.round((current - qty) * 1000) / 1000);
       change = -qty;
     }
 
@@ -604,34 +607,36 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
     }
   };
 
-  // Categories list
+  // Categories list (sorted alphabetically)
   const categories = useMemo(() => {
     const set = new Set<string>();
     products.forEach((p) => {
       if (p.category) set.add(p.category);
     });
-    return ['All', ...Array.from(set)];
+    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))];
   }, [products]);
 
   // Master Catalog categories
   const catalogCategories = useMemo(() => {
     const set = new Set<string>();
     MASTER_GROCERY_CATALOG.forEach((item) => set.add(item.category));
-    return ['All', ...Array.from(set)];
+    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))];
   }, []);
 
-  // Filtered master catalog items
+  // Filtered master catalog items (sorted A -> Z)
   const filteredCatalogItems = useMemo(() => {
     const q = catalogSearch.toLowerCase().trim();
-    return MASTER_GROCERY_CATALOG.filter((item) => {
-      const matchCat = catalogCategory === 'All' || item.category === catalogCategory;
-      const matchQ =
-        !q ||
-        item.name.toLowerCase().includes(q) ||
-        item.brand.toLowerCase().includes(q) ||
-        item.barcode.includes(q);
-      return matchCat && matchQ;
-    });
+    return MASTER_GROCERY_CATALOG
+      .filter((item) => {
+        const matchCat = catalogCategory === 'All' || item.category === catalogCategory;
+        const matchQ =
+          !q ||
+          item.name.toLowerCase().includes(q) ||
+          item.brand.toLowerCase().includes(q) ||
+          item.barcode.includes(q);
+        return matchCat && matchQ;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
   }, [catalogSearch, catalogCategory]);
 
   // Inventory valuation calculations
@@ -668,14 +673,14 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
     };
   }, [products]);
 
-  // Filtered products list
+  // Filtered & Alphabetically Ordered products list
   const filteredProducts = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     const now = new Date();
     const thirtyDaysAhead = new Date();
     thirtyDaysAhead.setDate(now.getDate() + 30);
 
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       // Category filter
       if (categoryFilter !== 'All' && p.category !== categoryFilter) {
         return false;
@@ -710,19 +715,33 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
 
       return true;
     });
-  }, [products, searchQuery, categoryFilter, stockStatusFilter]);
+
+    return [...list].sort((a, b) => {
+      if (sortOrder === 'za') {
+        return b.name.localeCompare(a.name, 'en', { sensitivity: 'base', numeric: true });
+      }
+      if (sortOrder === 'low_stock') {
+        if (a.stockQuantity !== b.stockQuantity) return a.stockQuantity - b.stockQuantity;
+      } else if (sortOrder === 'high_value') {
+        const valA = Math.max(0, a.stockQuantity) * a.sellingPrice;
+        const valB = Math.max(0, b.stockQuantity) * b.sellingPrice;
+        if (valA !== valB) return valB - valA;
+      }
+      return a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true });
+    });
+  }, [products, searchQuery, categoryFilter, stockStatusFilter, sortOrder]);
 
   return (
     <div className="space-y-5 pb-24 lg:pb-8 font-sans">
       {/* 1. Header and Action Buttons (Stitch Kirana POS Redesign) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl lg:text-2xl font-black text-[#003820] flex items-center gap-2">
-            <span className="material-symbols-outlined text-[24px] text-[#006c49]">inventory_2</span>
+          <h2 className="text-xl lg:text-2xl font-black text-[#003820] dark:text-white flex items-center gap-2">
+            <span className="material-symbols-outlined text-[24px] text-[#006c49] dark:text-emerald-400">inventory_2</span>
             <span>Store Inventory (सामान सूची)</span>
           </h2>
-          <p className="text-xs text-[#707971] font-medium">
-            {valuation.activeCount} SKUs • Local Godown &amp; Rapid Billing Catalog
+          <p className="text-xs text-[#707971] dark:text-slate-400 font-medium">
+            {valuation.activeCount} SKUs • Sorted A–Z Alphabetically
           </p>
         </div>
 
@@ -785,29 +804,29 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
 
       {/* 2. Inventory Valuation 3-Card Summary Grid */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="p-3 rounded-2xl bg-white border border-[#c0c9c0]/40 shadow-xs text-center">
-          <span className="text-[10px] text-[#707971] font-bold block uppercase tracking-wider">Total SKUs</span>
-          <span className="text-xl font-black text-[#003820] mt-0.5 block">{valuation.activeCount}</span>
+        <div className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-[#c0c9c0]/40 dark:border-slate-700 shadow-xs text-center">
+          <span className="text-[10px] text-[#707971] dark:text-slate-400 font-bold block uppercase tracking-wider">Total SKUs</span>
+          <span className="text-xl font-black text-[#003820] dark:text-white mt-0.5 block">{valuation.activeCount}</span>
         </div>
         <div
-          className="p-3 rounded-2xl bg-[#ffdad6]/40 text-[#93000a] border border-[#ba1a1a]/30 shadow-xs text-center cursor-pointer active:scale-98 transition-transform"
+          className="p-3 rounded-2xl bg-[#ffdad6]/40 dark:bg-rose-950/40 text-[#93000a] dark:text-rose-300 border border-[#ba1a1a]/30 dark:border-rose-800/50 shadow-xs text-center cursor-pointer active:scale-98 transition-transform"
           onClick={() => setStockStatusFilter(stockStatusFilter === 'low' ? 'all' : 'low')}
         >
-          <span className="text-[10px] font-bold block uppercase tracking-wider text-[#ba1a1a]">Low Stock</span>
-          <span className="text-xl font-black text-[#ba1a1a] mt-0.5 block">
+          <span className="text-[10px] font-bold block uppercase tracking-wider text-[#ba1a1a] dark:text-rose-400">Low Stock</span>
+          <span className="text-xl font-black text-[#ba1a1a] dark:text-rose-300 mt-0.5 block">
             {valuation.lowStockCount} Items
           </span>
         </div>
-        <div className="p-3 rounded-2xl bg-white border border-[#c0c9c0]/40 shadow-xs text-center">
-          <span className="text-[10px] text-[#707971] font-bold block uppercase tracking-wider">Godown Value</span>
-          <span className="text-xl font-black text-[#006c49] mt-0.5 block">
+        <div className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-[#c0c9c0]/40 dark:border-slate-700 shadow-xs text-center">
+          <span className="text-[10px] text-[#707971] dark:text-slate-400 font-bold block uppercase tracking-wider">Godown Value</span>
+          <span className="text-xl font-black text-[#006c49] dark:text-emerald-400 mt-0.5 block">
             {formatINR(valuation.totalRetailValue)}
           </span>
         </div>
       </div>
 
       {/* 3. Filters & Search Toolbar */}
-      <div className="bg-white p-4 rounded-2xl border border-[#c0c9c0]/40 shadow-xs space-y-3">
+      <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-[#c0c9c0]/40 dark:border-slate-700 shadow-xs space-y-3">
         <div className="flex gap-2">
           {/* Search Input */}
           <div className="relative flex-1">
@@ -817,7 +836,7 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
               placeholder="Search store items by name, barcode, SKU or brand..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-8 py-2.5 bg-[#faf8ff] border border-[#c0c9c0]/50 rounded-full text-xs text-[#131b2e] placeholder:text-[#707971] focus:ring-2 focus:ring-[#006c49] focus:outline-none"
+              className="w-full pl-9 pr-8 py-2.5 bg-[#faf8ff] dark:bg-slate-900 border border-[#c0c9c0]/50 dark:border-slate-700 rounded-full text-xs text-[#131b2e] dark:text-white placeholder:text-[#707971] focus:ring-2 focus:ring-[#006c49] focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -859,30 +878,46 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
           ))}
         </div>
 
-        {/* Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-700 text-xs">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">
-            Status:
-          </span>
-          {[
-            { id: 'all', label: 'All Items' },
-            { id: 'low', label: 'Low Stock' },
-            { id: 'out', label: 'Out of Stock' },
-            { id: 'expiring', label: 'Expiring in 30d' },
-            { id: 'archived', label: 'Archived' },
-          ].map((st) => (
-            <button
-              key={st.id}
-              onClick={() => setStockStatusFilter(st.id as any)}
-              className={`px-3 py-1 rounded-lg font-medium transition-all ${
-                stockStatusFilter === st.id
-                  ? 'bg-kirana-700 text-white shadow-sm font-bold'
-                  : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-              }`}
+        {/* Filter & Alphabetical Sort Pills */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-700 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">
+              Status:
+            </span>
+            {[
+              { id: 'all', label: 'All Items' },
+              { id: 'low', label: 'Low Stock' },
+              { id: 'out', label: 'Out of Stock' },
+              { id: 'expiring', label: 'Expiring in 30d' },
+              { id: 'archived', label: 'Archived' },
+            ].map((st) => (
+              <button
+                key={st.id}
+                onClick={() => setStockStatusFilter(st.id as any)}
+                className={`px-3 py-1 rounded-lg font-medium transition-all ${
+                  stockStatusFilter === st.id
+                    ? 'bg-kirana-700 text-white shadow-sm font-bold'
+                    : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Sort:</span>
+            <select
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as 'az' | 'za' | 'low_stock' | 'high_value')}
+              className="px-2.5 py-1 rounded-lg bg-[#eaedff] dark:bg-slate-700 text-[#003820] dark:text-white font-bold text-xs border border-[#c0c9c0]/40 dark:border-slate-600 cursor-pointer focus:outline-none"
             >
-              {st.label}
-            </button>
-          ))}
+              <option value="az">Name: A → Z</option>
+              <option value="za">Name: Z → A</option>
+              <option value="low_stock">Lowest Stock First</option>
+              <option value="high_value">Highest Stock Value</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -1013,7 +1048,7 @@ export const InventoryView: React.FC<Props> = ({ settings, openNewProductModalOn
                   return (
                     <tr
                       key={p.id}
-                      className={`hover:bg-slate-50/80 dark:hover:bg-slate-750 transition-colors ${
+                      className={`hover:bg-slate-50/80 dark:hover:bg-slate-700/40 transition-colors ${
                         p.isArchived ? 'opacity-60 bg-slate-50/50 dark:bg-slate-900/30' : ''
                       }`}
                     >

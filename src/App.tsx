@@ -97,10 +97,18 @@ export function App() {
       setDeferredPrompt(e);
       setShowInstallBanner(true);
     };
+    const handleNavTabChange = (e: Event) => {
+      const targetTab = (e as CustomEvent<ActiveTab>).detail;
+      if (targetTab) {
+        setActiveTab(targetTab);
+      }
+    };
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('nav-tab-change', handleNavTabChange);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('nav-tab-change', handleNavTabChange);
     };
   }, []);
 

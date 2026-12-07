@@ -152,28 +152,30 @@ export const POSBillingView: React.FC<Props> = ({
     }
   }, [selectedCustomer]);
 
-  // Categories list
+  // Categories list (alphabetical after 'All')
   const categories = useMemo(() => {
     const set = new Set<string>();
     products.forEach((p) => {
       if (p.category) set.add(p.category);
     });
-    return ['All', ...Array.from(set)];
+    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))];
   }, [products]);
 
-  // Filtered products list
+  // Filtered products list (always sorted A -> Z alphabetically)
   const filteredProducts = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return products.filter((p) => {
-      const matchCat = selectedCategory === 'All' || p.category === selectedCategory;
-      const matchQuery =
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.barcode.includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q);
-      return matchCat && matchQuery;
-    });
+    return products
+      .filter((p) => {
+        const matchCat = selectedCategory === 'All' || p.category === selectedCategory;
+        const matchQuery =
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.barcode.includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.brand.toLowerCase().includes(q);
+        return matchCat && matchQuery;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
   }, [products, searchQuery, selectedCategory]);
 
   // Filtered customers for customer selection modal
@@ -647,8 +649,8 @@ export const POSBillingView: React.FC<Props> = ({
         const finalCustomerName = selectedCustomer
           ? selectedCustomer.name
           : walkInName.trim()
-          ? `${walkInName.trim()} (Walk-in)`
-          : 'Walk-in Customer';
+            ? `${walkInName.trim()} (Walk-in)`
+            : 'Walk-in Customer';
 
         let prevUdhar = 0;
         let freshCust: Customer | undefined;
@@ -954,11 +956,10 @@ export const POSBillingView: React.FC<Props> = ({
       {/* Notifications */}
       {notification && (
         <div
-          className={`p-3 rounded-2xl text-xs font-bold flex items-center gap-2 ${
-            notification.type === 'success'
+          className={`p-3 rounded-2xl text-xs font-bold flex items-center gap-2 ${notification.type === 'success'
               ? 'bg-[#6cf8bb]/40 text-[#00714d] border border-[#006c49]/30'
               : 'bg-[#ffdad6] text-[#93000a] border border-[#ba1a1a]/30'
-          }`}
+            }`}
         >
           <span className="material-symbols-outlined text-[18px]">
             {notification.type === 'success' ? 'check_circle' : 'error'}
@@ -971,22 +972,20 @@ export const POSBillingView: React.FC<Props> = ({
       <div className="lg:hidden flex items-center bg-[#eaedff] p-1 rounded-full shadow-inner">
         <button
           onClick={() => setMobileTab('catalog')}
-          className={`flex-1 py-2 text-xs font-bold rounded-full transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-            mobileTab === 'catalog'
+          className={`flex-1 py-2 text-xs font-bold rounded-full transition-all flex items-center justify-center gap-1.5 cursor-pointer ${mobileTab === 'catalog'
               ? 'bg-[#003820] text-white shadow-xs font-extrabold'
               : 'text-[#404942]'
-          }`}
+            }`}
         >
           <span className="material-symbols-outlined text-[17px]">inventory_2</span>
           <span>Add Products ({filteredProducts.length})</span>
         </button>
         <button
           onClick={() => setMobileTab('cart')}
-          className={`flex-1 py-2 text-xs font-bold rounded-full transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-            mobileTab === 'cart'
+          className={`flex-1 py-2 text-xs font-bold rounded-full transition-all flex items-center justify-center gap-1.5 cursor-pointer ${mobileTab === 'cart'
               ? 'bg-[#006c49] text-white shadow-xs font-extrabold'
               : 'text-[#404942]'
-          }`}
+            }`}
         >
           <span className="material-symbols-outlined text-[17px]">point_of_sale</span>
           <span>Current Bill ({cart.length}) • {formatINR(grandTotal)}</span>
@@ -1037,11 +1036,10 @@ export const POSBillingView: React.FC<Props> = ({
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-xl whitespace-nowrap font-bold text-xs transition-all cursor-pointer ${
-                    selectedCategory === cat
-                      ? 'bg-kirana-600 text-white shadow-md shadow-kirana-600/30 scale-102 ring-2 ring-kirana-500/20'
+                  className={`px-3 py-1.5 rounded-xl whitespace-nowrap font-bold text-xs transition-all cursor-pointer ${selectedCategory === cat
+                      ? 'bg-kirana-600 text-white shadow-md shadow-kirana-600/30 scale-[1.02] ring-2 ring-kirana-500/20'
                       : 'bg-slate-100 dark:bg-slate-700/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 border border-slate-200/60 dark:border-slate-700/60'
-                  }`}
+                    }`}
                 >
                   {cat}
                 </button>
@@ -1112,13 +1110,12 @@ export const POSBillingView: React.FC<Props> = ({
                     <div
                       key={product.id}
                       onClick={() => !isOutOfStock && addToCart(product, 1)}
-                      className={`relative p-3.5 rounded-2xl border text-left flex flex-col justify-between transition-all group select-none ${
-                        isOutOfStock
+                      className={`relative p-3.5 rounded-2xl border text-left flex flex-col justify-between transition-all group select-none ${isOutOfStock
                           ? 'opacity-55 cursor-not-allowed bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800'
                           : inCartQty > 0
-                          ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-500/60 dark:border-emerald-600/50 shadow-sm ring-1 ring-emerald-500/30 cursor-pointer'
-                          : 'bg-white dark:bg-slate-800/90 border-slate-200/90 dark:border-slate-700/80 hover:border-kirana-500 hover:shadow-md cursor-pointer active:scale-99'
-                      }`}
+                            ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-500/60 dark:border-emerald-600/50 shadow-sm ring-1 ring-emerald-500/30 cursor-pointer'
+                            : 'bg-white dark:bg-slate-800/90 border-slate-200/90 dark:border-slate-700/80 hover:border-kirana-500 hover:shadow-md cursor-pointer active:scale-99'
+                        }`}
                     >
                       <div>
                         {/* Top Meta: Brand/Category & Stock Badge */}
@@ -1293,21 +1290,21 @@ export const POSBillingView: React.FC<Props> = ({
                           </button>
                           {(product.unit === 'kg'
                             ? [
-                                { label: '30g', qty: 0.03 },
-                                { label: '100g', qty: 0.1 },
-                                { label: '250g', qty: 0.25 },
-                                { label: '500g', qty: 0.5 },
-                                { label: '1kg', qty: 1 },
-                              ]
+                              { label: '30g', qty: 0.03 },
+                              { label: '100g', qty: 0.1 },
+                              { label: '250g', qty: 0.25 },
+                              { label: '500g', qty: 0.5 },
+                              { label: '1kg', qty: 1 },
+                            ]
                             : product.unit === 'g'
-                            ? [
+                              ? [
                                 { label: '30g', qty: 30 },
                                 { label: '50g', qty: 50 },
                                 { label: '100g', qty: 100 },
                                 { label: '250g', qty: 250 },
                                 { label: '500g', qty: 500 },
                               ]
-                            : [
+                              : [
                                 { label: '100ml', qty: 0.1 },
                                 { label: '250ml', qty: 0.25 },
                                 { label: '500ml', qty: 0.5 },
@@ -1387,11 +1384,10 @@ export const POSBillingView: React.FC<Props> = ({
                   return (
                     <div
                       key={item.product.id}
-                      className={`p-3 rounded-2xl border transition-all ${
-                        item.isCustomPrice
+                      className={`p-3 rounded-2xl border transition-all ${item.isCustomPrice
                           ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800/60'
-                          : 'bg-slate-50 dark:bg-slate-750 border-slate-200 dark:border-slate-700'
-                      }`}
+                          : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
+                        }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
@@ -1512,23 +1508,23 @@ export const POSBillingView: React.FC<Props> = ({
                           <span className="text-[9px] font-bold text-slate-400 shrink-0">Retail:</span>
                           {(isKg
                             ? [
-                                { label: '50g', qty: 0.05 },
-                                { label: '100g', qty: 0.1 },
-                                { label: '200g', qty: 0.2 },
-                                { label: '250g', qty: 0.25 },
-                                { label: '500g', qty: 0.5 },
-                                { label: '1kg', qty: 1 },
-                                { label: '2kg', qty: 2 },
-                              ]
+                              { label: '50g', qty: 0.05 },
+                              { label: '100g', qty: 0.1 },
+                              { label: '200g', qty: 0.2 },
+                              { label: '250g', qty: 0.25 },
+                              { label: '500g', qty: 0.5 },
+                              { label: '1kg', qty: 1 },
+                              { label: '2kg', qty: 2 },
+                            ]
                             : [
-                                { label: '50ml', qty: 0.05 },
-                                { label: '100ml', qty: 0.1 },
-                                { label: '200ml', qty: 0.2 },
-                                { label: '250ml', qty: 0.25 },
-                                { label: '500ml', qty: 0.5 },
-                                { label: '1L', qty: 1 },
-                                { label: '2L', qty: 2 },
-                              ]
+                              { label: '50ml', qty: 0.05 },
+                              { label: '100ml', qty: 0.1 },
+                              { label: '200ml', qty: 0.2 },
+                              { label: '250ml', qty: 0.25 },
+                              { label: '500ml', qty: 0.5 },
+                              { label: '1L', qty: 1 },
+                              { label: '2L', qty: 2 },
+                            ]
                           ).map((preset) => {
                             const isMatch = Math.abs(item.quantity - preset.qty) < 0.001;
                             return (
@@ -1536,11 +1532,10 @@ export const POSBillingView: React.FC<Props> = ({
                                 key={preset.label}
                                 type="button"
                                 onClick={() => handleQuickPreset(item.product.id!, preset.qty, preset.label)}
-                                className={`px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap transition-all border ${
-                                  isMatch
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap transition-all border ${isMatch
                                     ? 'bg-kirana-700 text-white border-kirana-700 shadow-xs'
                                     : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-100'
-                                }`}
+                                  }`}
                               >
                                 {preset.label}
                               </button>
@@ -1604,13 +1599,12 @@ export const POSBillingView: React.FC<Props> = ({
                     <button
                       key={pm.id}
                       onClick={() => setPaymentMethod(pm.id as PaymentMethod)}
-                      className={`py-2 px-1 rounded-xl flex flex-col items-center justify-center gap-1 border transition-all ${
-                        isSelected
+                      className={`py-2 px-1 rounded-xl flex flex-col items-center justify-center gap-1 border transition-all ${isSelected
                           ? pm.id === 'udhar'
                             ? 'bg-red-600 text-white border-red-600 shadow-md'
                             : 'bg-kirana-700 text-white border-kirana-700 shadow-md'
                           : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
-                      }`}
+                        }`}
                     >
                       <Icon className="w-4 h-4" />
                       <span className="text-[11px]">{pm.label}</span>
