@@ -158,6 +158,7 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
         await db.invoices.update(refundingInvoice.id!, {
           status: 'refunded',
           notes: `${refundingInvoice.notes ? refundingInvoice.notes + ' | ' : ''}Refunded on ${formatDate(now)}: ${refundReason.trim() || 'Customer return'}`,
+          updatedAt: now,
         });
 
         // 2. Restore item stocks back into inventory
@@ -220,7 +221,7 @@ export const ReportsView: React.FC<Props> = ({ settings, onOpenReceipt }) => {
       alert(`Bill #${refundingInvoice.invoiceNumber} refunded successfully. Stock has been restored.`);
       setRefundingInvoice(null);
       setRefundReason('');
-      triggerBackgroundCloudSync();
+      triggerBackgroundCloudSync(150);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error executing refund';
       alert(`Refund failed: ${msg}`);

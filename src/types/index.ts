@@ -78,6 +78,7 @@ export interface Invoice {
   posTerminalName?: string;
   walkInCustomerName?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface UdharEntry {
@@ -117,6 +118,7 @@ export interface Supplier {
   totalPurchases: number;
   pendingBalance: number;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface PurchaseItem {
@@ -140,6 +142,7 @@ export interface Purchase {
   paymentStatus: 'paid' | 'pending' | 'partial';
   paidAmount: number;
   notes?: string;
+  updatedAt?: string;
 }
 
 export interface StoreSettings {

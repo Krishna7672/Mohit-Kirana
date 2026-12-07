@@ -214,6 +214,7 @@ export const ReturnProductModal: React.FC<Props> = ({
             const patch: Partial<Invoice> = {
               status: 'refunded',
               notes: updatedNotes,
+              updatedAt: now,
             };
             await db.invoices.update(invoice.id!, patch);
             savedInvoice = { ...invoice, ...patch };
@@ -232,6 +233,7 @@ export const ReturnProductModal: React.FC<Props> = ({
                   ? Math.max(0, Math.round((invoice.totalOutstandingUdhar - calculation.udharReduction) * 100) / 100)
                   : undefined,
               notes: updatedNotes,
+              updatedAt: now,
             };
             await db.invoices.update(invoice.id!, patch);
             savedInvoice = { ...invoice, ...patch };
@@ -281,7 +283,7 @@ export const ReturnProductModal: React.FC<Props> = ({
         }
       );
 
-      triggerBackgroundCloudSync();
+      triggerBackgroundCloudSync(150);
       if (onSuccess) onSuccess(savedInvoice);
       onClose();
     } catch (err: unknown) {

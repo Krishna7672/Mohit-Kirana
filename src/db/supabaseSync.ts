@@ -500,18 +500,48 @@ export async function syncBidirectional(): Promise<{
         const localMatch = localInvMapByNumber.get(invNum);
 
         if (localMatch) {
-          // If invoice exists in both, check if ID needs alignment or status changed
-          if (localMatch.id !== cloudId && localMatch.id) {
-            localInvToDeleteOldIds.push(localMatch.id);
-          }
-          if (iRow.data?.status && iRow.data.status !== localMatch.status) {
-            localInvToPut.push({
-              ...localMatch,
-              ...(iRow.data || {}),
+          const cloudInvTime = safeTime(iRow.data?.updatedAt || iRow.created_at || iRow.date);
+          const localInvTime = safeTime(localMatch.updatedAt || localMatch.createdAt || localMatch.date);
+          const hasIdMismatch = localMatch.id !== cloudId;
+
+          if (localInvTime > cloudInvTime) {
+            // Local device modified this bill (e.g. product return, partial qty update, or refund) -> Push to Cloud!
+            const syncedLocalInv: Invoice = hasIdMismatch ? { ...localMatch, id: cloudId } : localMatch;
+            if (hasIdMismatch && localMatch.id) {
+              localInvToDeleteOldIds.push(localMatch.id);
+              localInvToPut.push(syncedLocalInv);
+            }
+            cloudInvToUpsert.push({
               id: cloudId,
-              invoiceNumber: invNum,
-              status: iRow.data.status,
+              invoice_number: syncedLocalInv.invoiceNumber,
+              customer_name: syncedLocalInv.customerName,
+              customer_phone: syncedLocalInv.customerPhone,
+              total_amount: syncedLocalInv.totalAmount,
+              payment_method: syncedLocalInv.paymentMethod,
+              date: syncedLocalInv.date,
+              data: syncedLocalInv,
+              created_at: syncedLocalInv.createdAt || syncedLocalInv.date,
             });
+          } else {
+            const cloudModified =
+              cloudInvTime > localInvTime ||
+              (iRow.data?.status && iRow.data.status !== localMatch.status) ||
+              (iRow.data?.totalAmount !== undefined && Number(iRow.data.totalAmount) !== localMatch.totalAmount);
+
+            if (hasIdMismatch && localMatch.id) {
+              localInvToDeleteOldIds.push(localMatch.id);
+            }
+
+            if (cloudModified || hasIdMismatch) {
+              localInvToPut.push({
+                ...localMatch,
+                ...(iRow.data || {}),
+                id: cloudId,
+                invoiceNumber: invNum,
+                totalAmount: Number(iRow.total_amount ?? iRow.data?.totalAmount ?? localMatch.totalAmount),
+                status: (iRow.data?.status || localMatch.status) as Invoice['status'],
+              });
+            }
           }
         } else {
           // New invoice from another device -> Add to local Dexie
@@ -689,13 +719,33 @@ export async function syncBidirectional(): Promise<{
       for (const sRow of cloudSuppliers) {
         const cloudId = Number(sRow.id);
         processedSuppIds.add(cloudId);
-        if (!localSuppMap.has(cloudId)) {
+        const existingSupp = localSuppMap.get(cloudId);
+        if (!existingSupp) {
           localSuppToPut.push({
             ...(sRow.data || {}),
             id: cloudId,
             name: sRow.name || sRow.data?.name || 'Supplier',
             phone: sRow.phone || sRow.data?.phone || '',
           });
+        } else {
+          const cloudTime = safeTime(sRow.data?.updatedAt || sRow.data?.createdAt);
+          const localTime = safeTime(existingSupp.updatedAt || existingSupp.createdAt);
+          if (localTime > cloudTime) {
+            cloudSuppToUpsert.push({
+              id: existingSupp.id,
+              name: existingSupp.name,
+              phone: existingSupp.phone,
+              data: existingSupp,
+            });
+          } else if (cloudTime > localTime) {
+            localSuppToPut.push({
+              ...existingSupp,
+              ...(sRow.data || {}),
+              id: cloudId,
+              name: sRow.name || sRow.data?.name || existingSupp.name,
+              phone: sRow.phone || sRow.data?.phone || existingSupp.phone,
+            });
+          }
         }
       }
     }
@@ -728,7 +778,8 @@ export async function syncBidirectional(): Promise<{
       for (const pRow of cloudPurchases) {
         const cloudId = Number(pRow.id);
         processedPurIds.add(cloudId);
-        if (!localPurMap.has(cloudId)) {
+        const existingPur = localPurMap.get(cloudId);
+        if (!existingPur) {
           localPurToPut.push({
             ...(pRow.data || {}),
             id: cloudId,
@@ -737,6 +788,29 @@ export async function syncBidirectional(): Promise<{
             totalCost: Number(pRow.total_cost ?? pRow.data?.totalCost ?? 0),
             date: pRow.date || pRow.data?.date || new Date().toISOString(),
           });
+        } else {
+          const cloudTime = safeTime(pRow.data?.updatedAt || pRow.date);
+          const localTime = safeTime(existingPur.updatedAt || existingPur.date);
+          if (localTime > cloudTime) {
+            cloudPurToUpsert.push({
+              id: existingPur.id,
+              supplier_id: existingPur.supplierId,
+              purchase_invoice_no: existingPur.purchaseInvoiceNo,
+              total_cost: existingPur.totalCost,
+              date: existingPur.date,
+              data: existingPur,
+            });
+          } else if (cloudTime > localTime) {
+            localPurToPut.push({
+              ...existingPur,
+              ...(pRow.data || {}),
+              id: cloudId,
+              supplierId: Number(pRow.supplier_id || pRow.data?.supplierId || existingPur.supplierId),
+              purchaseInvoiceNo: pRow.purchase_invoice_no || pRow.data?.purchaseInvoiceNo || existingPur.purchaseInvoiceNo,
+              totalCost: Number(pRow.total_cost ?? pRow.data?.totalCost ?? existingPur.totalCost),
+              date: pRow.date || pRow.data?.date || existingPur.date,
+            });
+          }
         }
       }
     }
@@ -991,6 +1065,48 @@ export function setupSupabaseRealtime(onRealtimeUpdate?: (tableName: string) => 
           }
         } catch (err) {
           console.warn('Realtime invoices update error:', err);
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'suppliers' }, async (payload) => {
+        try {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            const row = payload.new as any;
+            if (row && row.id) {
+              const existing = await db.suppliers.get(Number(row.id));
+              await db.suppliers.put({
+                ...(existing || {}),
+                ...(row.data || {}),
+                id: Number(row.id),
+                name: row.name || row.data?.name || existing?.name || 'Supplier',
+                phone: row.phone || row.data?.phone || existing?.phone || '',
+              });
+              if (onRealtimeUpdate) onRealtimeUpdate('suppliers');
+            }
+          }
+        } catch (err) {
+          console.warn('Realtime suppliers update error:', err);
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'purchases' }, async (payload) => {
+        try {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            const row = payload.new as any;
+            if (row && row.id) {
+              const existing = await db.purchases.get(Number(row.id));
+              await db.purchases.put({
+                ...(existing || {}),
+                ...(row.data || {}),
+                id: Number(row.id),
+                supplierId: Number(row.supplier_id || row.data?.supplierId || existing?.supplierId),
+                purchaseInvoiceNo: row.purchase_invoice_no || row.data?.purchaseInvoiceNo || existing?.purchaseInvoiceNo || '',
+                totalCost: Number(row.total_cost ?? row.data?.totalCost ?? 0),
+                date: row.date || row.data?.date || new Date().toISOString(),
+              });
+              if (onRealtimeUpdate) onRealtimeUpdate('purchases');
+            }
+          }
+        } catch (err) {
+          console.warn('Realtime purchases update error:', err);
         }
       })
       .subscribe((status) => {

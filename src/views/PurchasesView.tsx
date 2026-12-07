@@ -360,6 +360,7 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
       await db.suppliers.update(supplier.id!, {
         totalPurchases: Math.round(((supplier.totalPurchases || 0) + inwardTotalCost) * 100) / 100,
         pendingBalance: Math.round(((supplier.pendingBalance || 0) + pendingAdded) * 100) / 100,
+        updatedAt: now,
       });
 
       // Automatically open view modal with bill message
@@ -426,16 +427,19 @@ export const PurchasesView: React.FC<Props> = ({ settings }) => {
     const newPaidTotal = Math.round((currentPaid + actualPayment) * 100) / 100;
     const newStatus: 'paid' | 'partial' = newPaidTotal >= viewingPurchase.totalCost - 0.01 ? 'paid' : 'partial';
 
+    const paymentNow = new Date().toISOString();
     await db.transaction('rw', [db.purchases, db.suppliers], async () => {
       await db.purchases.update(viewingPurchase.id!, {
         paidAmount: newPaidTotal,
         paymentStatus: newStatus,
+        updatedAt: paymentNow,
       });
 
       const sup = await db.suppliers.get(viewingPurchase.supplierId);
       if (sup) {
         await db.suppliers.update(sup.id!, {
           pendingBalance: Math.max(0, Math.round(((sup.pendingBalance || 0) - actualPayment) * 100) / 100),
+          updatedAt: paymentNow,
         });
       }
     });
