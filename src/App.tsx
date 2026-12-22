@@ -1,7 +1,7 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, DEFAULT_SETTINGS, initializeDatabase, autoScanAndSyncData } from './db';
-import { setupAutoOnlineSync, syncBidirectional } from './db/supabaseSync';
+import { setupAutoOnlineSync, syncBidirectional, signOutOwnerFromSupabase } from './db/supabaseSync';
 import type { Invoice, StoreSettings } from './types';
 import { Navigation, type ActiveTab } from './components/Navigation';
 import { StoreAuthGate, checkIsAuthenticated, clearAuthSession } from './components/StoreAuthGate';
@@ -98,6 +98,7 @@ export function App() {
 
   const handleLogout = () => {
     clearAuthSession();
+    signOutOwnerFromSupabase().catch(() => {});
     setIsAuthenticated(false);
   };
 

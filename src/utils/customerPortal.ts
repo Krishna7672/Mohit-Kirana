@@ -1,5 +1,5 @@
 import { db, DEFAULT_SETTINGS } from '../db';
-import { getSupabaseClient, isOnline } from '../db/supabaseSync';
+import { getCustomerPortalSupabaseClient, isOnline } from '../db/supabaseSync';
 import { safeStorage } from './storage';
 import type { Customer, Invoice, InvoiceItem, StoreSettings, UdharEntry } from '../types';
 
@@ -442,115 +442,135 @@ export async function authenticateAndLoadCustomerPortal(
     };
   }
 
-  // 1. Try Supabase Cloud first (supports customer's own mobile device!)
+  // 1. Try Supabase Cloud first via isolated anon client (supports customer's own mobile device!)
   if (isOnline()) {
-    const client = getSupabaseClient();
+    const client = getCustomerPortalSupabaseClient();
     if (client) {
       try {
-        // Optional Server-side RPC if installed in Supabase SQL
+        // Primary Zero-Table-Exposure RPC path
         const { data: rpcData, error: rpcErr } = await client.rpc('customer_portal_login', {
           p_username: username,
           p_pin: pin,
         });
 
-        if (!rpcErr && rpcData && rpcData.found && rpcData.customer) {
-          resetPortalLockout();
-          const cust = rpcData.customer as Customer;
-          const store = sanitizeStoreForPortal(rpcData.store as StoreSettings | undefined);
-          const rawInvoices = (rpcData.invoices || []) as Invoice[];
-          const rawLedger = (rpcData.ledger || []) as UdharEntry[];
-
-          const sortedInvoices = [...rawInvoices]
-            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-            .map(sanitizeInvoiceForPortal);
-          const sortedLedger = [...rawLedger]
-            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-            .map(sanitizeUdharEntryForPortal);
-
-          return {
-            success: true,
-            data: {
-              store,
-              customer: sanitizeCustomerForPortal(cust, username),
-              invoices: sortedInvoices,
-              ledger: sortedLedger,
-              source: 'cloud',
-              refreshedAt: new Date().toISOString(),
-            },
-          };
-        }
-
-        // Standard filtered queries fallback (works immediately without extra RPC SQL)
-        const [{ data: cloudCustRows, error: custErr }, { data: cloudSetRows }] = await Promise.all([
-          client.from('customers').select('id, name, phone, updated_at, data').limit(50000),
-          client.from('store_settings').select('id, data').eq('id', 'main').limit(1),
-        ]);
-
-        if (!custErr && cloudCustRows && cloudCustRows.length > 0) {
-          const allCloudCustomers: Customer[] = cloudCustRows.map((row) => ({
-            ...((row.data || {}) as Customer),
-            id: Number(row.id),
-            name: String(row.name || row.data?.name || ''),
-            phone: String(row.phone || row.data?.phone || ''),
-          }));
-
-          const matched = findMatchingCustomer(allCloudCustomers, username, pin);
-          if (matched) {
-            resetPortalLockout();
-
-            // Fetch ONLY invoices matching this customer's phone or ID
-            const cleanPhone = (matched.phone || '').trim();
-            const custIdNum = Number(matched.id || 0);
-
-            const [invByPhoneRes, invByIdRes, ledgerRes] = await Promise.all([
-              cleanPhone
-                ? client.from('invoices').select('id, customer_phone, date, data').eq('customer_phone', cleanPhone).limit(5000)
-                : Promise.resolve({ data: [] as Array<{ data: Invoice }>, error: null }),
-              custIdNum
-                ? client.from('invoices').select('id, customer_phone, date, data').filter('data->>customerId', 'eq', String(custIdNum)).limit(5000)
-                : Promise.resolve({ data: [] as Array<{ data: Invoice }>, error: null }),
-              custIdNum
-                ? client.from('udhar_ledger').select('id, customer_id, date, data').eq('customer_id', custIdNum).limit(5000)
-                : Promise.resolve({ data: [] as Array<{ data: UdharEntry }>, error: null }),
-            ]);
-
-            const invMap = new Map<string, Invoice>();
-            const addInvRows = (rows?: Array<{ data: Invoice }> | null) => {
-              if (!rows) return;
-              for (const row of rows) {
-                const inv = row?.data;
-                if (!inv || !inv.invoiceNumber) continue;
-                if (invoiceBelongsToCustomer(inv, matched)) {
-                  invMap.set(inv.invoiceNumber, inv);
-                }
-              }
+        if (!rpcErr && rpcData) {
+          if (rpcData.locked && rpcData.locked_seconds) {
+            return {
+              success: false,
+              error: `Too many wrong attempts. Please wait ${Number(rpcData.locked_seconds)} seconds before trying again.`,
             };
-            addInvRows(invByPhoneRes.data as Array<{ data: Invoice }> | null);
-            addInvRows(invByIdRes.data as Array<{ data: Invoice }> | null);
+          }
+          if (rpcData.found && rpcData.customer) {
+            resetPortalLockout();
+            const cust = rpcData.customer as Customer;
+            const store = sanitizeStoreForPortal(rpcData.store as StoreSettings | undefined);
+            const rawInvoices = (rpcData.invoices || []) as Invoice[];
+            const rawLedger = (rpcData.ledger || []) as UdharEntry[];
 
-            const customerInvoices = Array.from(invMap.values())
+            const sortedInvoices = [...rawInvoices]
               .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
               .map(sanitizeInvoiceForPortal);
-
-            const customerLedger = ((ledgerRes.data || []) as Array<{ data: UdharEntry }>)
-              .map((r) => r.data)
-              .filter(Boolean)
+            const sortedLedger = [...rawLedger]
               .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
               .map(sanitizeUdharEntryForPortal);
-
-            const rawStore = (cloudSetRows && cloudSetRows[0]?.data) as Partial<StoreSettings> | undefined;
 
             return {
               success: true,
               data: {
-                store: sanitizeStoreForPortal(rawStore),
-                customer: sanitizeCustomerForPortal(matched, username),
-                invoices: customerInvoices,
-                ledger: customerLedger,
+                store,
+                customer: sanitizeCustomerForPortal(cust, username),
+                invoices: sortedInvoices,
+                ledger: sortedLedger,
                 source: 'cloud',
                 refreshedAt: new Date().toISOString(),
               },
             };
+          }
+        }
+
+        // Only if the RPC function is not deployed yet (404 / PGRST202 / 42883),
+        // use a strictly bounded prefix query instead of ever downloading all customers.
+        const isMissingRpc = Boolean(
+          rpcErr &&
+            (rpcErr.code === 'PGRST202' ||
+              rpcErr.code === '42883' ||
+              (rpcErr.message || '').toLowerCase().includes('customer_portal_login'))
+        );
+
+        if (isMissingRpc) {
+          const nameStem = username.replace(/mkb$/, '').slice(0, 20);
+          const [{ data: cloudCustRows, error: custErr }, { data: cloudSetRows }] = await Promise.all([
+            nameStem && nameStem !== 'cust'
+              ? client.from('customers').select('id, name, phone, updated_at, data').ilike('name', `${nameStem}%`).limit(15)
+              : Promise.resolve({ data: [] as Array<{ id: number; name: string; phone: string; data: Customer }>, error: null }),
+            client.from('store_settings').select('id, data').eq('id', 'main').limit(1),
+          ]);
+
+          if (!custErr && cloudCustRows && cloudCustRows.length > 0) {
+            const candidateCustomers: Customer[] = cloudCustRows.map((row) => ({
+              ...((row.data || {}) as Customer),
+              id: Number(row.id),
+              name: String(row.name || row.data?.name || ''),
+              phone: String(row.phone || row.data?.phone || ''),
+            }));
+
+            const matched = findMatchingCustomer(candidateCustomers, username, pin);
+            if (matched) {
+              resetPortalLockout();
+
+              const cleanPhone = (matched.phone || '').trim();
+              const custIdNum = Number(matched.id || 0);
+
+              const [invByPhoneRes, invByIdRes, ledgerRes] = await Promise.all([
+                cleanPhone
+                  ? client.from('invoices').select('id, customer_phone, date, data').eq('customer_phone', cleanPhone).limit(500)
+                  : Promise.resolve({ data: [] as Array<{ data: Invoice }>, error: null }),
+                custIdNum
+                  ? client.from('invoices').select('id, customer_phone, date, data').filter('data->>customerId', 'eq', String(custIdNum)).limit(500)
+                  : Promise.resolve({ data: [] as Array<{ data: Invoice }>, error: null }),
+                custIdNum
+                  ? client.from('udhar_ledger').select('id, customer_id, date, data').eq('customer_id', custIdNum).limit(500)
+                  : Promise.resolve({ data: [] as Array<{ data: UdharEntry }>, error: null }),
+              ]);
+
+              const invMap = new Map<string, Invoice>();
+              const addInvRows = (rows?: Array<{ data: Invoice }> | null) => {
+                if (!rows) return;
+                for (const row of rows) {
+                  const inv = row?.data;
+                  if (!inv || !inv.invoiceNumber) continue;
+                  if (invoiceBelongsToCustomer(inv, matched)) {
+                    invMap.set(inv.invoiceNumber, inv);
+                  }
+                }
+              };
+              addInvRows(invByPhoneRes.data as Array<{ data: Invoice }> | null);
+              addInvRows(invByIdRes.data as Array<{ data: Invoice }> | null);
+
+              const customerInvoices = Array.from(invMap.values())
+                .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                .map(sanitizeInvoiceForPortal);
+
+              const customerLedger = ((ledgerRes.data || []) as Array<{ data: UdharEntry }>)
+                .map((r) => r.data)
+                .filter(Boolean)
+                .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                .map(sanitizeUdharEntryForPortal);
+
+              const rawStore = (cloudSetRows && cloudSetRows[0]?.data) as Partial<StoreSettings> | undefined;
+
+              return {
+                success: true,
+                data: {
+                  store: sanitizeStoreForPortal(rawStore),
+                  customer: sanitizeCustomerForPortal(matched, username),
+                  invoices: customerInvoices,
+                  ledger: customerLedger,
+                  source: 'cloud',
+                  refreshedAt: new Date().toISOString(),
+                },
+              };
+            }
           }
         }
       } catch (err) {

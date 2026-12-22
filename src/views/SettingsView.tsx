@@ -15,6 +15,9 @@ import {
   syncBidirectional,
   syncLocalToSupabase,
   restoreFromSupabase,
+  signInOwnerToSupabase,
+  signOutOwnerFromSupabase,
+  getSupabaseOwnerSession,
   isOnline
 } from '../db/supabaseSync';
 import type { StoreSettings } from '../types';
@@ -121,6 +124,35 @@ export const SettingsView: React.FC<Props> = ({
   const [lastCloudSync, setLastCloudSync] = useState<string | null>(
     safeStorage.getItem('kirana_last_supabase_sync')
   );
+  const [cloudAuthPassword, setCloudAuthPassword] = useState('');
+  const [cloudAuthSignedInEmail, setCloudAuthSignedInEmail] = useState<string | null>(null);
+  const [isCloudAuthLoading, setIsCloudAuthLoading] = useState(false);
+
+  React.useEffect(() => {
+    getSupabaseOwnerSession()
+      .then((res) => setCloudAuthSignedInEmail(res.isSignedIn ? res.email : null))
+      .catch(() => {});
+  }, []);
+
+  const handleCloudOwnerSignIn = async () => {
+    setIsCloudAuthLoading(true);
+    setSupabaseStatusMessage(null);
+    const res = await signInOwnerToSupabase(supabaseEmail, cloudAuthPassword);
+    setSupabaseStatusMessage(res.message);
+    if (res.success) {
+      setCloudAuthSignedInEmail(res.email || supabaseEmail);
+      setCloudAuthPassword('');
+    }
+    setIsCloudAuthLoading(false);
+  };
+
+  const handleCloudOwnerSignOut = async () => {
+    setIsCloudAuthLoading(true);
+    await signOutOwnerFromSupabase();
+    setCloudAuthSignedInEmail(null);
+    setSupabaseStatusMessage('Signed out from Cloud Owner Auth on this device.');
+    setIsCloudAuthLoading(false);
+  };
 
   // Status notification
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -885,6 +917,70 @@ Developer       : This app made by Nahata Software's
             <Globe className="w-3.5 h-3.5" />
             <span>{isSupabaseTesting ? 'Checking...' : 'Check Cloud Connection'}</span>
           </button>
+        </div>
+
+        {/* Cloud Owner Auth (RLS Security) */}
+        <div className="p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-100">
+              <Lock className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Cloud Owner Auth (Database RLS Security)</span>
+            </div>
+            {cloudAuthSignedInEmail ? (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white">
+                Authenticated: {cloudAuthSignedInEmail}
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                Sign In Required for Locked RLS
+              </span>
+            )}
+          </div>
+
+          <p className="text-[11px] text-slate-600 dark:text-slate-400">
+            Step 1: Sign in here with your Supabase Auth Owner Email &amp; Password on your shop devices. Step 2: Run updated <code className="font-mono">supabase_schema.sql</code> in Supabase SQL Editor so hackers using the public anon key cannot read/edit shop tables.
+          </p>
+
+          {cloudAuthSignedInEmail ? (
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                This device holds a verified owner JWT for cloud sync.
+              </span>
+              <button
+                type="button"
+                onClick={handleCloudOwnerSignOut}
+                disabled={isCloudAuthLoading}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[11px] hover:bg-slate-100 cursor-pointer"
+              >
+                Sign Out Cloud Auth
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              <input
+                type="email"
+                placeholder="Supabase Owner Email"
+                value={supabaseEmail}
+                onChange={(e) => setSupabaseEmail(e.target.value)}
+                className="px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-xs"
+              />
+              <input
+                type="password"
+                placeholder="Supabase Auth Password"
+                value={cloudAuthPassword}
+                onChange={(e) => setCloudAuthPassword(e.target.value)}
+                className="px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-xs"
+              />
+              <button
+                type="button"
+                onClick={handleCloudOwnerSignIn}
+                disabled={isCloudAuthLoading}
+                className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer disabled:opacity-60"
+              >
+                {isCloudAuthLoading ? 'Signing In...' : 'Sign In Cloud Auth'}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Toggle to view/edit Cloud Credentials */}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { safeStorage } from '../utils/storage';
+import { signInOwnerToSupabase } from '../db/supabaseSync';
 import { AppLogo } from './AppLogo';
 
 interface Props {
@@ -91,7 +92,11 @@ export const checkIsAuthenticated = (): boolean => {
     const stored = safeStorage.getItem(AUTH_STORAGE_KEY);
     if (!stored) return false;
     const data = JSON.parse(stored);
-    return data && data.verified === true && data.token === AUTH_PAIR_HASH;
+    return (
+      data &&
+      data.verified === true &&
+      (data.token === AUTH_PAIR_HASH || data.mode === 'supabase_auth')
+    );
   } catch {
     return false;
   }
@@ -129,21 +134,43 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
       const normalizedPass = password.trim();
 
       if (!normalizedId || !normalizedPass) {
-        setError('Please enter both Store ID and Password.');
+        setError('Please enter both Store ID / Email and Password.');
         setIsVerifying(false);
         return;
       }
 
-      // Compute cryptographic SHA-256 hash (with pure-JS fallback for HTTP LAN)
-      const computedHash = await computeSha256(`${normalizedId}:${normalizedPass}`);
-      const isValid = computedHash === AUTH_PAIR_HASH;
+      let isValid = false;
+      let authMode: 'store_id' | 'supabase_auth' = 'store_id';
+
+      // Support Supabase Owner Email login directly (for locked RLS mode) OR classic Store ID
+      if (normalizedId.includes('@')) {
+        const sbRes = await signInOwnerToSupabase(normalizedId, normalizedPass);
+        if (sbRes.success) {
+          isValid = true;
+          authMode = 'supabase_auth';
+        } else {
+          setError(sbRes.message);
+          const nextAttempts = failedAttempts + 1;
+          setFailedAttempts(nextAttempts);
+          if (nextAttempts >= 5) {
+            setLockedUntil(Date.now() + 15000);
+          }
+          setIsVerifying(false);
+          return;
+        }
+      } else {
+        // Compute cryptographic SHA-256 hash (with pure-JS fallback for HTTP LAN)
+        const computedHash = await computeSha256(`${normalizedId}:${normalizedPass}`);
+        isValid = computedHash === AUTH_PAIR_HASH;
+      }
 
       if (isValid) {
         setFailedAttempts(0);
         setLockedUntil(0);
         if (rememberDevice) {
           const sessionData = JSON.stringify({
-            token: AUTH_PAIR_HASH,
+            token: authMode === 'supabase_auth' ? 'supabase_auth_verified' : AUTH_PAIR_HASH,
+            mode: authMode,
             verified: true,
             storeId: normalizedId,
             loginAt: new Date().toISOString(),
@@ -244,7 +271,7 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-bold text-[#131b2e] flex items-center gap-1.5" htmlFor="store-id">
-                  <span>Store ID</span>
+                  <span>Store ID / Owner Email</span>
                   <span className="text-[#404942] font-normal">(दुकान आईडी)</span>
                 </label>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#0f5132] text-[#84c39b] font-bold">
@@ -260,7 +287,7 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
                   type="text"
                   value={storeId}
                   onChange={(e) => setStoreId(e.target.value)}
-                  placeholder="Enter Store ID (दुकान आईडी दर्ज करें)"
+                  placeholder="Store ID or Supabase Email"
                   autoComplete="username"
                   className="w-full bg-[#f2f3ff] border border-[#c0c9c0]/50 pl-10 pr-4 py-2.5 text-[#131b2e] font-semibold text-sm focus:outline-none focus:border-[#006c49] rounded-full"
                 />

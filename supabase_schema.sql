@@ -100,30 +100,54 @@ ALTER TABLE stock_movements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE suppliers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE purchases ENABLE ROW LEVEL SECURITY;
 
--- Create Open Access Policies for Public Anon API Key
+-- Server-side brute-force lockout table for Customer Portal
+CREATE TABLE IF NOT EXISTS portal_login_attempts (
+  username TEXT PRIMARY KEY,
+  attempts INT NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ
+);
+ALTER TABLE portal_login_attempts ENABLE ROW LEVEL SECURITY;
+
+-- ====================================================================
+-- PRIORITY 1 SECURITY LOCKDOWN (Zero Data Loss, Owner Auth Only)
+-- IMPORTANT: Before running this block, create your Owner user in
+-- Supabase Dashboard -> Authentication -> Users, then sign in inside
+-- App Settings -> Cloud Owner Auth! Existing rows stay 100% intact.
+-- ====================================================================
+REVOKE ALL ON TABLE store_settings, products, customers, invoices, udhar_ledger, stock_movements, suppliers, purchases, portal_login_attempts FROM anon;
+GRANT ALL ON TABLE store_settings, products, customers, invoices, udhar_ledger, stock_movements, suppliers, purchases TO authenticated;
+
 DROP POLICY IF EXISTS "Public access store_settings" ON store_settings;
-CREATE POLICY "Public access store_settings" ON store_settings FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Owner auth store_settings" ON store_settings;
+CREATE POLICY "Owner auth store_settings" ON store_settings FOR ALL TO authenticated USING ((SELECT auth.uid()) IS NOT NULL) WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public access products" ON products;
-CREATE POLICY "Public access products" ON products FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Owner auth products" ON products;
+CREATE POLICY "Owner auth products" ON products FOR ALL TO authenticated USING ((SELECT auth.uid()) IS NOT NULL) WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public access customers" ON customers;
-CREATE POLICY "Public access customers" ON customers FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Owner auth customers" ON customers;
+CREATE POLICY "Owner auth customers" ON customers FOR ALL TO authenticated USING ((SELECT auth.uid()) IS NOT NULL) WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public access invoices" ON invoices;
-CREATE POLICY "Public access invoices" ON invoices FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Owner auth invoices" ON invoices;
+CREATE POLICY "Owner auth invoices" ON invoices FOR ALL TO authenticated USING ((SELECT auth.uid()) IS NOT NULL) WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public access udhar_ledger" ON udhar_ledger;
-CREATE POLICY "Public access udhar_ledger" ON udhar_ledger FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Owner auth udhar_ledger" ON udhar_ledger;
+CREATE POLICY "Owner auth udhar_ledger" ON udhar_ledger FOR ALL TO authenticated USING ((SELECT auth.uid()) IS NOT NULL) WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public access stock_movements" ON stock_movements;
-CREATE POLICY "Public access stock_movements" ON stock_movements FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Owner auth stock_movements" ON stock_movements;
+CREATE POLICY "Owner auth stock_movements" ON stock_movements FOR ALL TO authenticated USING ((SELECT auth.uid()) IS NOT NULL) WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public access suppliers" ON suppliers;
-CREATE POLICY "Public access suppliers" ON suppliers FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Owner auth suppliers" ON suppliers;
+CREATE POLICY "Owner auth suppliers" ON suppliers FOR ALL TO authenticated USING ((SELECT auth.uid()) IS NOT NULL) WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public access purchases" ON purchases;
-CREATE POLICY "Public access purchases" ON purchases FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Owner auth purchases" ON purchases;
+CREATE POLICY "Owner auth purchases" ON purchases FOR ALL TO authenticated USING ((SELECT auth.uid()) IS NOT NULL) WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
 
 -- Enable Supabase Realtime for Multi-Device Live Sync
 DO $$
@@ -163,9 +187,9 @@ BEGIN
 END $$;
 
 -- ====================================================================
--- OPTIONAL SECURE CUSTOMER PORTAL RPC (Zero-Data-Leak Server Verification)
--- Returns strictly sanitized single-customer profile, bills (no cost/profit),
--- udhaar ledger, and public store UPI/header info after matching username + PIN.
+-- HARDENED CUSTOMER PORTAL RPC (Server-Side Rate Limit + Zero-Leak)
+-- Returns strictly sanitized single-customer profile, bills (stripping
+-- purchasePrice/costAmount/profit), udhaar ledger, and public store UPI/header info.
 -- ====================================================================
 CREATE OR REPLACE FUNCTION public.customer_portal_login(p_username TEXT, p_pin TEXT)
 RETURNS JSONB
@@ -176,13 +200,25 @@ AS $$
 DECLARE
   v_user TEXT := LOWER(REGEXP_REPLACE(COALESCE(p_username, ''), '[^a-zA-Z0-9]', '', 'g'));
   v_pin  TEXT := REGEXP_REPLACE(COALESCE(p_pin, ''), '[^0-9]', '', 'g');
+  v_attempt RECORD;
   v_cust RECORD;
+  v_cust_phone10 TEXT;
   v_store JSONB;
   v_invoices JSONB;
   v_ledger JSONB;
 BEGIN
   IF LENGTH(v_user) < 4 OR RIGHT(v_user, 3) <> 'mkb' OR LENGTH(v_pin) <> 4 THEN
     RETURN jsonb_build_object('found', FALSE);
+  END IF;
+
+  -- Check server-side brute-force lockout
+  SELECT * INTO v_attempt FROM portal_login_attempts WHERE username = v_user;
+  IF FOUND AND v_attempt.locked_until IS NOT NULL AND v_attempt.locked_until > NOW() THEN
+    RETURN jsonb_build_object(
+      'found', FALSE,
+      'locked', TRUE,
+      'locked_seconds', CEIL(EXTRACT(EPOCH FROM (v_attempt.locked_until - NOW())))::INT
+    );
   END IF;
 
   SELECT c.* INTO v_cust
@@ -197,8 +233,28 @@ BEGIN
   LIMIT 1;
 
   IF NOT FOUND THEN
+    INSERT INTO portal_login_attempts (username, attempts, locked_until)
+    VALUES (v_user, 1, NULL)
+    ON CONFLICT (username) DO UPDATE
+    SET
+      attempts = CASE
+        WHEN portal_login_attempts.locked_until IS NOT NULL AND portal_login_attempts.locked_until <= NOW() THEN 1
+        ELSE portal_login_attempts.attempts + 1
+      END,
+      locked_until = CASE
+        WHEN (
+          CASE
+            WHEN portal_login_attempts.locked_until IS NOT NULL AND portal_login_attempts.locked_until <= NOW() THEN 1
+            ELSE portal_login_attempts.attempts + 1
+          END
+        ) >= 5 THEN NOW() + INTERVAL '120 seconds'
+        ELSE NULL
+      END;
     RETURN jsonb_build_object('found', FALSE);
   END IF;
+
+  DELETE FROM portal_login_attempts WHERE username = v_user;
+  v_cust_phone10 := RIGHT(REGEXP_REPLACE(COALESCE(v_cust.phone, ''), '[^0-9]', '', 'g'), 10);
 
   SELECT COALESCE(
     (
@@ -217,12 +273,27 @@ BEGIN
   ) INTO v_store;
 
   SELECT COALESCE(
-    jsonb_agg((i.data - 'costAmount' - 'profit') ORDER BY i.date DESC),
+    jsonb_agg(
+      (i.data - 'costAmount' - 'profit') || jsonb_build_object(
+        'items',
+        COALESCE(
+          (
+            SELECT jsonb_agg(elem - 'purchasePrice')
+            FROM jsonb_array_elements(COALESCE(i.data->'items', '[]'::JSONB)) AS elem
+          ),
+          '[]'::JSONB
+        )
+      )
+      ORDER BY i.date DESC
+    ),
     '[]'::JSONB
   ) INTO v_invoices
   FROM invoices i
   WHERE (i.data->>'customerId')::BIGINT = v_cust.id
-     OR (COALESCE(v_cust.phone, '') <> '' AND i.customer_phone = v_cust.phone);
+     OR (
+       LENGTH(v_cust_phone10) >= 10
+       AND RIGHT(REGEXP_REPLACE(COALESCE(i.customer_phone, ''), '[^0-9]', '', 'g'), 10) = v_cust_phone10
+     );
 
   SELECT COALESCE(
     jsonb_agg(u.data ORDER BY u.date DESC),
@@ -241,4 +312,5 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.customer_portal_login(TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.customer_portal_login(TEXT, TEXT) TO anon, authenticated;

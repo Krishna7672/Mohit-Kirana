@@ -61,7 +61,13 @@ export function saveSupabaseConfig(config: Partial<SupabaseConfig>) {
 }
 
 let cachedClient: { client: SupabaseClient; url: string; key: string } | null = null;
+let cachedPortalClient: { client: SupabaseClient; url: string; key: string } | null = null;
 
+/**
+ * Store Owner Supabase client (POS / Inventory / Sync).
+ * Persists authenticated Supabase Auth JWT under an owner-only storage key
+ * so strict Row-Level Security policies protect all store tables.
+ */
 export function getSupabaseClient(): SupabaseClient | null {
   const { url, anonKey } = getSupabaseConfig();
   if (!url || !anonKey) return null;
@@ -73,8 +79,10 @@ export function getSupabaseClient(): SupabaseClient | null {
   try {
     const client = createClient(url, anonKey, {
       auth: {
-        persistSession: false,
-        autoRefreshToken: false,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+        storageKey: 'mohit_kirana_sb_owner_auth',
       },
       global: {
         headers: { 'x-application-name': 'mohit-kirana' },
@@ -86,6 +94,110 @@ export function getSupabaseClient(): SupabaseClient | null {
     console.error('Failed to initialize Supabase client:', err);
     return null;
   }
+}
+
+/**
+ * Dedicated isolated anonymous client for the public Customer Self-Service Portal.
+ * Never persists or reads the shop owner's Supabase Auth JWT session.
+ */
+export function getCustomerPortalSupabaseClient(): SupabaseClient | null {
+  const { url, anonKey } = getSupabaseConfig();
+  if (!url || !anonKey) return null;
+
+  if (cachedPortalClient && cachedPortalClient.url === url && cachedPortalClient.key === anonKey) {
+    return cachedPortalClient.client;
+  }
+
+  try {
+    const client = createClient(url, anonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+      global: {
+        headers: { 'x-application-name': 'mohit-kirana-customer-portal' },
+      },
+    });
+    cachedPortalClient = { client, url, key: anonKey };
+    return client;
+  } catch (err) {
+    console.error('Failed to initialize Customer Portal Supabase client:', err);
+    return null;
+  }
+}
+
+export async function signInOwnerToSupabase(
+  email: string,
+  password: string
+): Promise<{ success: boolean; email?: string; message: string }> {
+  if (!isOnline()) {
+    return { success: false, message: 'Device is offline. Connect to internet to sign in to Cloud Auth.' };
+  }
+  const client = getSupabaseClient();
+  if (!client) {
+    return { success: false, message: 'Supabase configuration is missing.' };
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !password) {
+    return { success: false, message: 'Please enter both Owner Email and Cloud Password.' };
+  }
+
+  try {
+    const { data, error } = await client.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
+    });
+    if (error || !data?.session) {
+      return {
+        success: false,
+        message: error?.message || 'Invalid Supabase Owner Email or Password.',
+      };
+    }
+    saveSupabaseConfig({ email: cleanEmail });
+    return {
+      success: true,
+      email: data.user?.email || cleanEmail,
+      message: `Cloud Owner Auth active for ${data.user?.email || cleanEmail}`,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Cloud sign-in failed';
+    return { success: false, message: msg };
+  }
+}
+
+export async function signOutOwnerFromSupabase(): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.auth.signOut();
+  } catch {
+    // ignore sign-out errors when offline
+  }
+}
+
+export async function getSupabaseOwnerSession(): Promise<{ isSignedIn: boolean; email: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { isSignedIn: false, email: null };
+  try {
+    const { data } = await client.auth.getSession();
+    const userEmail = data?.session?.user?.email || null;
+    return { isSignedIn: Boolean(data?.session), email: userEmail };
+  } catch {
+    return { isSignedIn: false, email: null };
+  }
+}
+
+function isRlsPermissionError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const msg = (err.message || '').toLowerCase();
+  return (
+    err.code === '42501' ||
+    err.code === 'PGRST301' ||
+    msg.includes('permission denied') ||
+    msg.includes('row-level security') ||
+    msg.includes('jwt')
+  );
 }
 
 export function isOnline(): boolean {
@@ -113,6 +225,13 @@ export async function testSupabaseConnection(): Promise<{ success: boolean; mess
           success: false,
           message:
             'Connected to Supabase, but tables are not yet created! Run supabase_schema.sql in your Supabase SQL Editor.',
+        };
+      }
+      if (isRlsPermissionError(error)) {
+        return {
+          success: false,
+          message:
+            'Cloud database is protected by RLS! Sign in with your Supabase Owner Email & Password below to unlock cloud sync on this device.',
         };
       }
       return { success: false, message: `Supabase error: ${error.message}` };
@@ -218,6 +337,11 @@ export async function syncBidirectional(): Promise<{
 
     if (prodErr || custErr || invErr || udharErr || movErr || suppErr || purErr || setErr) {
       const err = prodErr || custErr || invErr || udharErr || movErr || suppErr || purErr || setErr;
+      if (isRlsPermissionError(err)) {
+        throw new Error(
+          'Cloud sync requires Owner Cloud Auth sign-in (Settings -> Cloud Owner Auth). Local offline data is safe.'
+        );
+      }
       throw new Error(`Cloud query error: ${err?.message}`);
     }
 
