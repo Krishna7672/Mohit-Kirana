@@ -20,6 +20,26 @@ const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ de
 const CreditScoreView = lazy(() => import('./views/CreditScoreView').then((m) => ({ default: m.CreditScoreView })));
 const ReceiptModal = lazy(() => import('./components/ReceiptModal').then((m) => ({ default: m.ReceiptModal })));
 const PinLockModal = lazy(() => import('./components/PinLockModal').then((m) => ({ default: m.PinLockModal })));
+const CustomerPortalView = lazy(() => import('./views/CustomerPortalView').then((m) => ({ default: m.CustomerPortalView })));
+
+function parseCustomerPortalRoute(): { isPortal: boolean; initialUsername: string } {
+  if (typeof window === 'undefined') return { isPortal: false, initialUsername: '' };
+  const hash = (window.location.hash || '').trim();
+  const path = (window.location.pathname || '').trim();
+
+  if (hash.toLowerCase().startsWith('#/c/')) {
+    const slug = hash.slice(4).split('/')[0].split('?')[0];
+    return { isPortal: true, initialUsername: slug || '' };
+  }
+  if (hash.toLowerCase() === '#/c' || hash.toLowerCase().startsWith('#/customer')) {
+    return { isPortal: true, initialUsername: '' };
+  }
+  if (path.toLowerCase().startsWith('/customer')) {
+    const parts = path.split('/').filter(Boolean);
+    return { isPortal: true, initialUsername: parts[1] || '' };
+  }
+  return { isPortal: false, initialUsername: '' };
+}
 
 const ViewLoader = () => (
   <div className="space-y-4 animate-pulse py-4">
@@ -58,9 +78,23 @@ export function App() {
 
   // Live App Store Authentication (Mohit Kirana Private Access)
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => checkIsAuthenticated());
+  const [portalRoute, setPortalRoute] = useState<{ isPortal: boolean; initialUsername: string }>(() =>
+    parseCustomerPortalRoute()
+  );
 
   // Security Lock
   const [isAppLocked, setIsAppLocked] = useState(false);
+
+  // Track hash/path changes for Customer Self-Service Portal route (#/c/... or #/customer)
+  useEffect(() => {
+    const syncRoute = () => setPortalRoute(parseCustomerPortalRoute());
+    window.addEventListener('hashchange', syncRoute);
+    window.addEventListener('popstate', syncRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncRoute);
+    };
+  }, []);
 
   const handleLogout = () => {
     clearAuthSession();
@@ -112,9 +146,9 @@ export function App() {
     };
   }, []);
 
-  // 2. Cloud Sync, Idle Prefetch & Realtime Listeners: ONLY runs when user is verified/authenticated
+  // 2. Cloud Sync, Idle Prefetch & Realtime Listeners: ONLY runs when user is verified/authenticated AND NOT in Customer Portal route
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || portalRoute.isPortal) return;
 
     // Defer cloud sync slightly so UI & IndexedDB paint first with zero main-thread stutter
     const initialSyncTimer = setTimeout(async () => {
@@ -157,7 +191,7 @@ export function App() {
       clearTimeout(prefetchTimer);
       clearInterval(syncInterval);
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, portalRoute.isPortal]);
 
   // Theme effect: persist & update root <html> class
   useEffect(() => {
@@ -210,6 +244,23 @@ export function App() {
       setDeferredPrompt(null);
     }
   };
+
+  if (portalRoute.isPortal) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#faf8ff] flex items-center justify-center text-sm font-bold text-[#003820]">Loading Customer Portal...</div>}>
+        <CustomerPortalView
+          initialUsername={portalRoute.initialUsername}
+          onExitPortal={() => {
+            window.location.hash = '';
+            if (window.location.pathname.toLowerCase().startsWith('/customer')) {
+              window.history.replaceState(null, '', '/');
+            }
+            setPortalRoute({ isPortal: false, initialUsername: '' });
+          }}
+        />
+      </Suspense>
+    );
+  }
 
   if (!isAuthenticated) {
     return <StoreAuthGate onSuccess={() => setIsAuthenticated(true)} />;

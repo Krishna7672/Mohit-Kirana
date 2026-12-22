@@ -1,7 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import QRCode from 'qrcode';
 import type { Invoice, StoreSettings } from '../types';
 import { formatINR, formatDate, formatDateTime, formatQuantityWithSubUnit } from '../utils/formatters';
 import { buildReceiptMessage, getWhatsAppClickUrl, getSmsClickUrl } from '../utils/notifications';
+import {
+  generateCustomerPortalUsername,
+  getCustomerPortalUrl,
+  getShortCustomerPortalDisplayUrl,
+} from '../utils/customerPortal';
 import { ReturnProductModal } from './ReturnProductModal';
 import {
   X,
@@ -35,6 +41,34 @@ export const ReceiptModal: React.FC<Props> = ({
   const [customPhone, setCustomPhone] = useState('');
   const [copied, setCopied] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
+  const [portalQrState, setPortalQrState] = useState<{ url: string; dataUrl: string }>({ url: '', dataUrl: '' });
+
+  const portalCustomerName = invoice?.walkInCustomerName || invoice?.customerName || '';
+  const portalUrl = invoice ? getCustomerPortalUrl(portalCustomerName, invoice.customerPhone) : '';
+  const portalDisplayUrl = invoice ? getShortCustomerPortalDisplayUrl(portalCustomerName, invoice.customerPhone) : '';
+  const portalUsername = invoice ? generateCustomerPortalUsername(portalCustomerName) : '';
+  const portalQrDataUrl = portalUrl && portalQrState.url === portalUrl ? portalQrState.dataUrl : '';
+
+  useEffect(() => {
+    if (!isOpen || !portalUrl) {
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(portalUrl, {
+      width: 140,
+      margin: 1,
+      color: { dark: '#003820', light: '#ffffff' },
+    })
+      .then((dataUrl) => {
+        if (!cancelled) setPortalQrState({ url: portalUrl, dataUrl });
+      })
+      .catch(() => {
+        if (!cancelled) setPortalQrState({ url: portalUrl, dataUrl: '' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, portalUrl]);
 
   if (!isOpen || !invoice) return null;
 
@@ -294,6 +328,30 @@ export const ReceiptModal: React.FC<Props> = ({
                     Scan &amp; Pay via UPI
                   </span>
                 </div>
+
+                {/* Customer Online Panel Link & QR on Thermal Slip */}
+                {portalUrl && portalUsername && (
+                  <div className="mt-2.5 pt-2 border-t border-dashed border-slate-400 text-left flex items-center gap-2 bg-slate-50 p-1.5 rounded">
+                    {portalQrDataUrl && (
+                      <img
+                        src={portalQrDataUrl}
+                        alt="Customer Portal QR"
+                        className="w-14 h-14 bg-white p-0.5 border border-slate-300 rounded shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 font-sans">
+                      <p className="text-[10px] font-extrabold text-slate-900 leading-tight">
+                        Apne Sabhi Bills &amp; Udhaar Dekhein:
+                      </p>
+                      <p className="text-[9px] text-blue-700 font-bold break-all leading-tight mt-0.5">
+                        {portalDisplayUrl}
+                      </p>
+                      <p className="text-[9px] text-slate-700 mt-0.5">
+                        ID: <strong>{portalUsername}</strong> • Pass: <strong>Last 4 Mob. Digits</strong>
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               /* A4 Tax Invoice Format */
@@ -448,6 +506,32 @@ export const ReceiptModal: React.FC<Props> = ({
                     <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">Digital Payment Ready</span>
                   </div>
                 </div>
+
+                {/* Customer Online Self-Service Portal Box in A4 Tax Invoice */}
+                {portalUrl && portalUsername && (
+                  <div className="border-t border-slate-200 pt-3 flex items-center justify-between gap-3 bg-emerald-50/50 p-3 rounded-lg">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {portalQrDataUrl && (
+                        <img
+                          src={portalQrDataUrl}
+                          alt="Customer Portal QR"
+                          className="w-16 h-16 p-1 bg-white border border-emerald-200 rounded-lg shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-emerald-950">
+                          Customer Portal — View All Bills, History &amp; Pay Udhaar Online
+                        </p>
+                        <p className="text-[11px] font-mono text-blue-700 font-bold break-all mt-0.5">
+                          {portalUrl}
+                        </p>
+                        <p className="text-[10px] text-slate-600 mt-0.5">
+                          Username: <strong className="text-slate-900">{portalUsername}</strong> • Password: <strong className="text-slate-900">Mobile Last 4 Digits</strong>
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

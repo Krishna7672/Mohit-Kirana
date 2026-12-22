@@ -16,6 +16,11 @@ import {
   getSmsClickUrl,
   type UdharRepaymentReceiptInfo
 } from '../utils/notifications';
+import {
+  generateCustomerPortalUsername,
+  getCustomerPortalPin,
+  getCustomerPortalUrl,
+} from '../utils/customerPortal';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { RepaymentReceiptModal } from '../components/RepaymentReceiptModal';
 import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
@@ -469,10 +474,18 @@ export const CustomerManagementView: React.FC<Props> = ({
                       <p className="text-[11px] text-[#707971] font-mono mt-0.5">
                         📞 {cust.phone} {cust.address ? `• ${cust.address}` : ''}
                       </p>
-                      <div className="flex items-center gap-2 mt-1 text-[11px] text-[#707971]">
+                      <div className="flex items-center gap-2 mt-1 text-[11px] text-[#707971] flex-wrap">
                         <span>{cust.purchaseCount || 0} Bills</span>
                         <span>•</span>
                         <span>Spend: <strong>{formatINR(cust.totalSpending || 0)}</strong></span>
+                        {generateCustomerPortalUsername(cust.name) && getCustomerPortalPin(cust.phone) && (
+                          <>
+                            <span>•</span>
+                            <span className="font-mono text-[10px] bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded font-bold border border-emerald-200/70">
+                              ID: {generateCustomerPortalUsername(cust.name)}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -567,6 +580,31 @@ export const CustomerManagementView: React.FC<Props> = ({
                 <p className="text-xs text-slate-500 font-mono mt-0.5">
                   Mob: {selectedProfileCustomer.phone} • Registered: {formatDate(selectedProfileCustomer.registrationDate)}
                 </p>
+                {(() => {
+                  const pUser = generateCustomerPortalUsername(selectedProfileCustomer.name);
+                  const pPin = getCustomerPortalPin(selectedProfileCustomer.phone);
+                  const pUrl = getCustomerPortalUrl(selectedProfileCustomer.name, selectedProfileCustomer.phone);
+                  if (!pUser || !pPin || !pUrl) return null;
+                  return (
+                    <div className="mt-1.5 inline-flex flex-wrap items-center gap-2 bg-white px-2.5 py-1 rounded-lg border border-emerald-200 text-[11px]">
+                      <span className="font-bold text-emerald-900">
+                        Portal ID: <code className="font-mono text-emerald-700">{pUser}</code> • PIN: <code className="font-mono text-emerald-700">{pPin}</code>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(
+                            `Mohit Kirana Customer Portal:\n${pUrl}\nUsername: ${pUser}\nPassword: ${pPin}`
+                          );
+                          alert(`Copied Portal Login for ${selectedProfileCustomer.name}:\nUsername: ${pUser}\nPIN: ${pPin}`);
+                        }}
+                        className="px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px] cursor-pointer"
+                      >
+                        Copy Link
+                      </button>
+                    </div>
+                  );
+                })()}
                 {selectedProfileCustomer.address && (
                   <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                     <MapPin className="w-3 h-3 text-slate-400" />

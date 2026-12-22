@@ -336,6 +336,15 @@ export const StoreAuthGate: React.FC<Props> = ({ onSuccess }) => {
           <p className="text-[11px] text-[#707971] mt-1">
             Licensed to Mohit Kirana, Station Road Branch. POS Hardware UUID: MK-POS-7676-A
           </p>
+          <div className="mt-3">
+            <a
+              href="#/customer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/80 hover:bg-white text-[#003820] border border-[#c0c9c0]/60 text-[11px] font-bold shadow-xs transition-all"
+            >
+              <span className="material-symbols-outlined text-[14px] text-[#006c49]">receipt_long</span>
+              <span>Customer Portal? Apne Bills &amp; Udhaar Dekhein →</span>
+            </a>
+          </div>
         </div>
       </main>
 

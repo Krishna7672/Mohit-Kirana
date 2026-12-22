@@ -1,5 +1,13 @@
 import type { Invoice, Customer, StoreSettings, Purchase, Supplier } from '../types';
 import { formatINR, formatDate, cleanIndianPhoneNumber, formatQuantityWithSubUnit } from './formatters';
+import { generateCustomerPortalUsername, getCustomerPortalUrl } from './customerPortal';
+
+function buildPortalFooterBlock(name?: string | null, phone?: string | null): string {
+  const portalUrl = getCustomerPortalUrl(name, phone);
+  const portalUsername = generateCustomerPortalUsername(name);
+  if (!portalUrl || !portalUsername) return '';
+  return `\n\n🌐 *View All Bills & Pay Udhar Online:*\n${portalUrl}\nUsername: *${portalUsername}* | Password: *Mobile last 4 digits*`;
+}
 
 export function buildReceiptMessage(invoice: Invoice, settings: StoreSettings): string {
   const customerName = invoice.customerName && invoice.customerName !== 'Walk-in Customer'
@@ -48,7 +56,7 @@ Paid: ${formatINR(invoice.paidAmount)}
 ${balanceText}
 
 ${settings.receiptFooter || 'Thank you for shopping with Mohit Kirana!'}
-${settings.phone ? `Contact: ${settings.phone}` : ''}`;
+${settings.phone ? `Contact: ${settings.phone}` : ''}${buildPortalFooterBlock(invoice.walkInCustomerName || invoice.customerName, invoice.customerPhone)}`;
 }
 
 export function buildUdharReminderMessage(customer: Customer, settings: StoreSettings): string {
@@ -61,7 +69,7 @@ You can pay in store with Cash or via UPI:
 UPI ID: ${settings.upiId || settings.phone}
 
 Contact us: ${settings.phone}
-Thank you for your business!`;
+Thank you for your business!${buildPortalFooterBlock(customer.name, customer.phone)}`;
 }
 
 export function getWhatsAppClickUrl(phone: string, text: string): string {
@@ -119,7 +127,7 @@ ${balanceNotice}
 ----------------------------------------
 
 ${settings.receiptFooter || 'Dhanyawad! Please visit again.'}
-${settings.phone ? `Sampark: ${settings.phone}` : ''}`;
+${settings.phone ? `Sampark: ${settings.phone}` : ''}${buildPortalFooterBlock(info.customerName, info.phone)}`;
 }
 
 export function buildCustomerPurchaseHistoryMessage(
@@ -165,7 +173,8 @@ export function buildCustomerPurchaseHistoryMessage(
     `${billsSummary || 'Koi purana bill darj nahi hai.'}\n\n` +
     `━━━━━━━━━━━━━━━━━━━━\n` +
     `${settings.receiptFooter || 'Dhanyawad! Please visit again.'}\n` +
-    `${settings.phone ? `Sampark: ${settings.phone}` : ''}`;
+    `${settings.phone ? `Sampark: ${settings.phone}` : ''}` +
+    `${buildPortalFooterBlock(customer.name, customer.phone)}`;
 }
 
 export function buildCustomerPurchaseHistorySms(

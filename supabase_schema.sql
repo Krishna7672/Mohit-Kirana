@@ -161,3 +161,84 @@ BEGIN
   EXCEPTION WHEN duplicate_object THEN NULL;
   END;
 END $$;
+
+-- ====================================================================
+-- OPTIONAL SECURE CUSTOMER PORTAL RPC (Zero-Data-Leak Server Verification)
+-- Returns strictly sanitized single-customer profile, bills (no cost/profit),
+-- udhaar ledger, and public store UPI/header info after matching username + PIN.
+-- ====================================================================
+CREATE OR REPLACE FUNCTION public.customer_portal_login(p_username TEXT, p_pin TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user TEXT := LOWER(REGEXP_REPLACE(COALESCE(p_username, ''), '[^a-zA-Z0-9]', '', 'g'));
+  v_pin  TEXT := REGEXP_REPLACE(COALESCE(p_pin, ''), '[^0-9]', '', 'g');
+  v_cust RECORD;
+  v_store JSONB;
+  v_invoices JSONB;
+  v_ledger JSONB;
+BEGIN
+  IF LENGTH(v_user) < 4 OR RIGHT(v_user, 3) <> 'mkb' OR LENGTH(v_pin) <> 4 THEN
+    RETURN jsonb_build_object('found', FALSE);
+  END IF;
+
+  SELECT c.* INTO v_cust
+  FROM customers c
+  WHERE LENGTH(REGEXP_REPLACE(COALESCE(c.phone, ''), '[^0-9]', '', 'g')) >= 4
+    AND RIGHT(REGEXP_REPLACE(COALESCE(c.phone, ''), '[^0-9]', '', 'g'), 4) = v_pin
+    AND (
+      LOWER(REGEXP_REPLACE(SPLIT_PART(TRIM(c.name), ' ', 1), '[^a-zA-Z0-9]', '', 'g')) || 'mkb' = v_user
+      OR LOWER(REGEXP_REPLACE(TRIM(c.name), '[^a-zA-Z0-9]', '', 'g')) || 'mkb' = v_user
+    )
+  ORDER BY COALESCE((c.data->>'purchaseCount')::INT, 0) DESC, c.id DESC
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('found', FALSE);
+  END IF;
+
+  SELECT COALESCE(
+    (
+      SELECT jsonb_build_object(
+        'shopName', data->>'shopName',
+        'tagline', data->>'tagline',
+        'phone', data->>'phone',
+        'address', data->>'address',
+        'upiId', data->>'upiId',
+        'upiQrCode', data->>'upiQrCode',
+        'receiptFooter', data->>'receiptFooter'
+      )
+      FROM store_settings WHERE id = 'main' LIMIT 1
+    ),
+    '{}'::JSONB
+  ) INTO v_store;
+
+  SELECT COALESCE(
+    jsonb_agg((i.data - 'costAmount' - 'profit') ORDER BY i.date DESC),
+    '[]'::JSONB
+  ) INTO v_invoices
+  FROM invoices i
+  WHERE (i.data->>'customerId')::BIGINT = v_cust.id
+     OR (COALESCE(v_cust.phone, '') <> '' AND i.customer_phone = v_cust.phone);
+
+  SELECT COALESCE(
+    jsonb_agg(u.data ORDER BY u.date DESC),
+    '[]'::JSONB
+  ) INTO v_ledger
+  FROM udhar_ledger u
+  WHERE u.customer_id = v_cust.id;
+
+  RETURN jsonb_build_object(
+    'found', TRUE,
+    'store', v_store,
+    'customer', (v_cust.data - 'notes' - 'communicationConsent') || jsonb_build_object('id', v_cust.id),
+    'invoices', v_invoices,
+    'ledger', v_ledger
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.customer_portal_login(TEXT, TEXT) TO anon, authenticated;
