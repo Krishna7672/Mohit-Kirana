@@ -249,16 +249,7 @@ export function App() {
   if (portalRoute.isPortal) {
     return (
       <Suspense fallback={<div className="min-h-screen bg-[#faf8ff] flex items-center justify-center text-sm font-bold text-[#003820]">Loading Customer Portal...</div>}>
-        <CustomerPortalView
-          initialUsername={portalRoute.initialUsername}
-          onExitPortal={() => {
-            window.location.hash = '';
-            if (window.location.pathname.toLowerCase().startsWith('/customer')) {
-              window.history.replaceState(null, '', '/');
-            }
-            setPortalRoute({ isPortal: false, initialUsername: '' });
-          }}
-        />
+        <CustomerPortalView initialUsername={portalRoute.initialUsername} />
       </Suspense>
     );
   }

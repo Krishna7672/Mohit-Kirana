@@ -14,7 +14,6 @@ import {
 import { formatDate, formatDateTime, formatINR, formatQuantityWithSubUnit } from '../utils/formatters';
 import { getWhatsAppClickUrl } from '../utils/notifications';
 import {
-  ArrowLeft,
   Check,
   CheckCircle2,
   Copy,
@@ -38,12 +37,11 @@ import {
 
 interface Props {
   initialUsername?: string;
-  onExitPortal?: () => void;
 }
 
 type PortalTab = 'home' | 'bills' | 'udhar';
 
-export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '', onExitPortal }) => {
+export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) => {
   const [usernameOverride, setUsernameOverride] = useState<string | null>(null);
   const username =
     usernameOverride !== null
@@ -375,16 +373,6 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '', onEx
               <Lock className="w-3.5 h-3.5 text-emerald-700" />
               <span>Private Customer Khata Access • Read-only Secured</span>
             </p>
-            {onExitPortal && (
-              <button
-                type="button"
-                onClick={onExitPortal}
-                className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-[#003820] cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Shopkeeper Login</span>
-              </button>
-            )}
           </div>
         </main>
       </div>
