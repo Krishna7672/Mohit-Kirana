@@ -1,21 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import type { CartItem } from '../types';
+import type { CartItem, Product, UnitType } from '../types';
 import {
   formatINR,
   formatQuantityWithSubUnit,
-  KG_PRESETS,
-  LITRE_PRESETS,
-  WeightPreset
 } from '../utils/formatters';
 import type { ProductQuickShortcut } from '../utils/posShortcuts';
 import {
   X,
   Scale,
   IndianRupee,
-  Check,
-  RotateCcw,
   Zap,
-  Trash2
+  Trash2,
+  Package,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 
 interface Props {
@@ -30,6 +28,176 @@ interface Props {
   ) => void;
 }
 
+const ALL_SALE_UNITS: { value: UnitType; label: string }[] = [
+  { value: 'kg', label: 'kg (किलो)' },
+  { value: 'g', label: 'gm (ग्राम)' },
+  { value: 'litre', label: 'Litre (लीटर)' },
+  { value: 'ml', label: 'ml (मिली)' },
+  { value: 'packet', label: 'Packet (पैकेट)' },
+  { value: 'piece', label: 'Piece (नग)' },
+  { value: 'dozen', label: 'Dozen (दर्जन)' },
+  { value: 'patti', label: 'Patti (लड़ी)' },
+  { value: 'pack4', label: 'Pack of 4' },
+  { value: 'box', label: 'Box (डिब्बा)' },
+  { value: 'bottle', label: 'Bottle (बोतल)' },
+  { value: 'carton', label: 'Carton (पेटी)' },
+];
+
+/**
+ * Calculates exact quantity to deduct from inventory (always in product.unit)
+ * so cross-unit billing (e.g. Oil sold in kg, biscuits sold in dozen/patti) never causes stock imbalance.
+ */
+function calculateStockEquivalent(
+  saleQty: number,
+  saleUnit: UnitType,
+  product: Product
+): { stockQty: number; note: string } {
+  const masterUnit = product.unit;
+  if (!isFinite(saleQty) || saleQty <= 0) {
+    return { stockQty: 0, note: '' };
+  }
+
+  const round3 = (n: number) => Math.round(n * 10000) / 10000;
+
+  if (saleUnit === masterUnit) {
+    return { stockQty: round3(saleQty), note: '' };
+  }
+
+  // Weight <-> Weight
+  if (masterUnit === 'kg' && saleUnit === 'g') {
+    return { stockQty: round3(saleQty / 1000), note: '1000g = 1 kg' };
+  }
+  if (masterUnit === 'g' && saleUnit === 'kg') {
+    return { stockQty: round3(saleQty * 1000), note: '1 kg = 1000g' };
+  }
+
+  // Volume <-> Volume
+  if (masterUnit === 'litre' && saleUnit === 'ml') {
+    return { stockQty: round3(saleQty / 1000), note: '1000ml = 1 litre' };
+  }
+  if (masterUnit === 'ml' && saleUnit === 'litre') {
+    return { stockQty: round3(saleQty * 1000), note: '1 litre = 1000ml' };
+  }
+
+  // Oil / Liquid Weight <-> Volume (e.g. Oil stocked in litre, sold in kg or gm)
+  if (masterUnit === 'litre' && saleUnit === 'kg') {
+    return { stockQty: round3(saleQty), note: 'Oil kg → litre (1:1 editable)' };
+  }
+  if (masterUnit === 'litre' && saleUnit === 'g') {
+    return { stockQty: round3(saleQty / 1000), note: 'Oil gm → litre (editable)' };
+  }
+  if (masterUnit === 'kg' && saleUnit === 'litre') {
+    return { stockQty: round3(saleQty), note: 'Litre → kg (1:1 editable)' };
+  }
+  if (masterUnit === 'kg' && saleUnit === 'ml') {
+    return { stockQty: round3(saleQty / 1000), note: 'ml → kg (editable)' };
+  }
+
+  // Multipacks <-> Single Units
+  const countUnits: UnitType[] = ['piece', 'packet', 'bottle'];
+  if (countUnits.includes(masterUnit) && saleUnit === 'dozen') {
+    return { stockQty: round3(saleQty * 12), note: '1 dozen = 12 pcs' };
+  }
+  if (masterUnit === 'dozen' && countUnits.includes(saleUnit)) {
+    return { stockQty: round3(saleQty / 12), note: '12 pcs = 1 dozen' };
+  }
+  if (countUnits.includes(masterUnit) && saleUnit === 'patti') {
+    const packCnt = product.packSize || 12;
+    return { stockQty: round3(saleQty * packCnt), note: `1 patti = ${packCnt} ${masterUnit}` };
+  }
+  if (masterUnit === 'patti' && countUnits.includes(saleUnit)) {
+    const packCnt = product.packSize || 12;
+    return { stockQty: round3(saleQty / packCnt), note: `${packCnt} ${saleUnit} = 1 patti` };
+  }
+  if (countUnits.includes(masterUnit) && saleUnit === 'pack4') {
+    const packCnt = product.packSize || 4;
+    return { stockQty: round3(saleQty * packCnt), note: `1 pack = ${packCnt} ${masterUnit}` };
+  }
+  if (masterUnit === 'pack4' && countUnits.includes(saleUnit)) {
+    const packCnt = product.packSize || 4;
+    return { stockQty: round3(saleQty / packCnt), note: `${packCnt} ${saleUnit} = 1 pack` };
+  }
+  if (countUnits.includes(masterUnit) && (saleUnit === 'box' || saleUnit === 'carton')) {
+    const packCnt = product.packSize || 1;
+    return {
+      stockQty: round3(saleQty * packCnt),
+      note: packCnt > 1 ? `1 ${saleUnit} = ${packCnt} ${masterUnit}` : 'Check stock deduct below',
+    };
+  }
+
+  return { stockQty: round3(saleQty), note: 'Check stock deduct below' };
+}
+
+function inferInitialSaleUnitAndQty(item: CartItem): {
+  unit: UnitType;
+  qty: number;
+  rate: number;
+} {
+  const masterUnit = item.product.unit;
+  const label = (item.subUnitLabel || '').trim().toLowerCase();
+
+  // Try matching an existing subUnitLabel like "500g", "1 kg", "2 patti", "1 dozen"
+  const match = label.match(/^(\d+(?:\.\d+)?)\s*([a-z]+)/i);
+  if (match) {
+    const parsedNum = parseFloat(match[1]);
+    const rawUnit = match[2];
+    const unitAliasMap: Record<string, UnitType> = {
+      g: 'g',
+      gm: 'g',
+      gram: 'g',
+      grams: 'g',
+      kg: 'kg',
+      kgs: 'kg',
+      ml: 'ml',
+      l: 'litre',
+      litre: 'litre',
+      litres: 'litre',
+      pkt: 'packet',
+      packet: 'packet',
+      packets: 'packet',
+      pc: 'piece',
+      pcs: 'piece',
+      piece: 'piece',
+      pieces: 'piece',
+      dozen: 'dozen',
+      dz: 'dozen',
+      patti: 'patti',
+      pack4: 'pack4',
+      box: 'box',
+      bottle: 'bottle',
+      carton: 'carton',
+    };
+    const mappedUnit = unitAliasMap[rawUnit];
+    if (mappedUnit && !isNaN(parsedNum) && parsedNum > 0) {
+      const rateInUnit = Math.round((item.total / parsedNum) * 100) / 100;
+      return {
+        unit: mappedUnit,
+        qty: parsedNum,
+        rate: isFinite(rateInUnit) && rateInUnit > 0 ? rateInUnit : item.unitPrice,
+      };
+    }
+  }
+
+  if (masterUnit === 'kg' && item.quantity < 1) {
+    const gm = Math.round(item.quantity * 1000);
+    return { unit: 'g', qty: gm, rate: Math.round((item.unitPrice / 1000) * 1000) / 1000 };
+  }
+  if (masterUnit === 'litre' && item.quantity < 1) {
+    const ml = Math.round(item.quantity * 1000);
+    return { unit: 'ml', qty: ml, rate: Math.round((item.unitPrice / 1000) * 1000) / 1000 };
+  }
+
+  return { unit: masterUnit, qty: item.quantity, rate: item.unitPrice };
+}
+
+function formatReadableUnitLabel(qty: number, unit: UnitType): string {
+  const cleanQty = Math.round(qty * 1000) / 1000;
+  if (unit === 'g') return `${Math.round(cleanQty)}g`;
+  if (unit === 'ml') return `${Math.round(cleanQty)}ml`;
+  if (unit === 'litre') return `${cleanQty} L`;
+  return `${cleanQty} ${unit}`;
+}
+
 export const WeightPriceAdjustModal: React.FC<Props> = ({
   isOpen,
   onClose,
@@ -38,183 +206,226 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
   onRemoveShortcut,
   onSave,
 }) => {
-  const [activeUnitTab, setActiveUnitTab] = useState<'sub' | 'base'>('sub'); // 'sub' = gm or ml, 'base' = kg or litre
-  const [subUnitInput, setSubUnitInput] = useState<string>(''); // e.g. "250" gm
-  const [baseUnitInput, setBaseUnitInput] = useState<string>(''); // e.g. "0.25" kg
-  const [unitPriceInput, setUnitPriceInput] = useState<string>(''); // e.g. "120"
-  const [rupeesWorthInput, setRupeesWorthInput] = useState<string>(''); // e.g. "20"
-  const [directTotalInput, setDirectTotalInput] = useState<string>(''); // e.g. "10"
-  const [pricingMode, setPricingMode] = useState<'rate' | 'worth' | 'direct_total'>('rate');
-  const [subUnitLabel, setSubUnitLabel] = useState<string>('');
+  const [saleUnit, setSaleUnit] = useState<UnitType>('kg');
+  const [saleQtyInput, setSaleQtyInput] = useState<string>('1');
+  const [ratePerSaleUnitInput, setRatePerSaleUnitInput] = useState<string>('0');
+  const [directTotalInput, setDirectTotalInput] = useState<string>('0');
+  const [stockDeductInput, setStockDeductInput] = useState<string>('1');
+  const [conversionNote, setConversionNote] = useState<string>('');
+  const [lockWeightOnTotalEdit, setLockWeightOnTotalEdit] = useState<boolean>(false);
   const [rememberShortcut, setRememberShortcut] = useState<boolean>(true);
   const [updateCatalogPrice, setUpdateCatalogPrice] = useState<boolean>(false);
 
   useEffect(() => {
-    if (item && isOpen) {
-      // Default inputs from item
-      const qty = item.quantity;
-      setBaseUnitInput(qty.toString());
-      setUnitPriceInput(item.unitPrice.toString());
-      setDirectTotalInput(item.total.toString());
-      setRupeesWorthInput('');
-      setSubUnitLabel(item.subUnitLabel || '');
-      setPricingMode('rate');
-      setRememberShortcut(true);
-      setUpdateCatalogPrice(false);
+    if (!item || !isOpen) return;
+    const inferred = inferInitialSaleUnitAndQty(item);
+    setSaleUnit(inferred.unit);
+    setSaleQtyInput(String(inferred.qty));
 
-      if (item.product.unit === 'kg') {
-        const gm = Math.round(qty * 1000);
-        setSubUnitInput(gm.toString());
-        setActiveUnitTab(qty < 1 ? 'sub' : 'base');
-      } else if (item.product.unit === 'litre') {
-        const ml = Math.round(qty * 1000);
-        setSubUnitInput(ml.toString());
-        setActiveUnitTab(qty < 1 ? 'sub' : 'base');
-      } else {
-        setSubUnitInput(qty.toString());
-        setActiveUnitTab('base');
-      }
-    }
+    // Show user-friendly per-kg or per-litre rate when in g/ml so daily rate is easy to read
+    const displayRate =
+      inferred.unit === 'g' || inferred.unit === 'ml'
+        ? Math.round(inferred.rate * 1000 * 100) / 100
+        : inferred.rate;
+
+    setRatePerSaleUnitInput(String(displayRate));
+    setDirectTotalInput(String(Math.round(item.total * 100) / 100));
+
+    const eq = calculateStockEquivalent(inferred.qty, inferred.unit, item.product);
+    setStockDeductInput(String(item.quantity > 0 ? item.quantity : eq.stockQty));
+    setConversionNote(eq.note);
+    setLockWeightOnTotalEdit(false);
+    setRememberShortcut(true);
+    setUpdateCatalogPrice(false);
   }, [item, isOpen]);
 
   if (!isOpen || !item) return null;
 
-  const unit = item.product.unit;
-  const isKg = unit === 'kg';
-  const isLitre = unit === 'litre';
-  const isFractional = isKg || isLitre;
+  const masterUnit = item.product.unit;
+  const isRatePerBase1000 = saleUnit === 'g' || saleUnit === 'ml';
+  const rateUnitDisplayLabel =
+    saleUnit === 'g' ? 'kg' : saleUnit === 'ml' ? 'litre' : saleUnit;
 
-  const subUnitName = isKg ? 'gm (ग्राम)' : isLitre ? 'ml (मिलीलीटर)' : unit;
-  const baseUnitName = isKg ? 'kg (किलो)' : isLitre ? 'litre (लीटर)' : unit;
+  const computeTotalFromQtyAndRate = (qtyVal: number, unit: UnitType, rateVal: number) => {
+    const effectiveRate = unit === 'g' || unit === 'ml' ? rateVal / 1000 : rateVal;
+    return Math.max(0, Math.round((qtyVal * effectiveRate - item.discount) * 100) / 100);
+  };
 
-  // Handler when user types in sub-unit (grams or ml)
-  const handleSubUnitChange = (val: string) => {
-    setSubUnitInput(val);
-    const num = parseFloat(val);
+  // Handle changing sale quantity/weight
+  const handleSaleQtyChange = (valStr: string) => {
+    setSaleQtyInput(valStr);
+    const num = parseFloat(valStr);
     if (!isNaN(num) && num > 0) {
-      if (isKg || isLitre) {
-        const baseVal = Math.round((num / 1000) * 10000) / 10000;
-        setBaseUnitInput(baseVal.toString());
-        setSubUnitLabel(`${num}${isKg ? 'g' : 'ml'}`);
-        // Update direct total preview
-        const rate = parseFloat(unitPriceInput) || item.unitPrice;
-        setDirectTotalInput(((baseVal * rate) - item.discount).toFixed(2));
-      } else {
-        setBaseUnitInput(num.toString());
+      const eq = calculateStockEquivalent(num, saleUnit, item.product);
+      setStockDeductInput(String(eq.stockQty));
+      setConversionNote(eq.note);
+
+      const rateVal = parseFloat(ratePerSaleUnitInput) || 0;
+      setDirectTotalInput(String(computeTotalFromQtyAndRate(num, saleUnit, rateVal)));
+    }
+  };
+
+  // Handle switching Sale Unit (kg, g, litre, ml, dozen, patti, packet, piece, etc.)
+  const handleSaleUnitChange = (nextUnit: UnitType) => {
+    const curQty = parseFloat(saleQtyInput) || 1;
+    const curRate = parseFloat(ratePerSaleUnitInput) || item.product.sellingPrice;
+
+    let nextQty = curQty;
+    let nextRate = curRate;
+
+    // Smart seamless conversion when toggling kg <-> g or litre <-> ml
+    if ((saleUnit === 'kg' && nextUnit === 'g') || (saleUnit === 'litre' && nextUnit === 'ml')) {
+      nextQty = Math.round(curQty * 1000);
+    } else if ((saleUnit === 'g' && nextUnit === 'kg') || (saleUnit === 'ml' && nextUnit === 'litre')) {
+      nextQty = Math.round((curQty / 1000) * 10000) / 10000;
+    } else if (nextUnit === 'dozen' && ['piece', 'packet'].includes(masterUnit)) {
+      nextQty = 1;
+      nextRate = Math.round(item.product.sellingPrice * 12 * 100) / 100;
+    } else if (nextUnit === 'patti' && ['piece', 'packet'].includes(masterUnit)) {
+      const cnt = item.product.packSize || 12;
+      nextQty = 1;
+      nextRate = Math.round(item.product.sellingPrice * cnt * 100) / 100;
+    } else if (nextUnit === 'pack4' && ['piece', 'packet'].includes(masterUnit)) {
+      const cnt = item.product.packSize || 4;
+      nextQty = 1;
+      nextRate = Math.round(item.product.sellingPrice * cnt * 100) / 100;
+    } else if (nextUnit === masterUnit) {
+      nextRate = item.product.sellingPrice;
+    }
+
+    setSaleUnit(nextUnit);
+    setSaleQtyInput(String(nextQty));
+    setRatePerSaleUnitInput(String(nextRate));
+
+    const eq = calculateStockEquivalent(nextQty, nextUnit, item.product);
+    setStockDeductInput(String(eq.stockQty));
+    setConversionNote(eq.note);
+    setDirectTotalInput(String(computeTotalFromQtyAndRate(nextQty, nextUnit, nextRate)));
+  };
+
+  // Handle changing Today's Rate
+  const handleRateChange = (valStr: string) => {
+    setRatePerSaleUnitInput(valStr);
+    const rateVal = parseFloat(valStr);
+    const qtyVal = parseFloat(saleQtyInput) || 0;
+    if (!isNaN(rateVal) && rateVal >= 0 && qtyVal > 0) {
+      setDirectTotalInput(String(computeTotalFromQtyAndRate(qtyVal, saleUnit, rateVal)));
+    }
+  };
+
+  // Handle direct Price (₹) entry (e.g. "₹50 ki Cheeni do" OR negotiated price)
+  const handleDirectTotalChange = (valStr: string) => {
+    setDirectTotalInput(valStr);
+    const targetRs = parseFloat(valStr);
+    const rateVal = parseFloat(ratePerSaleUnitInput) || 0;
+
+    if (!isNaN(targetRs) && targetRs > 0 && !lockWeightOnTotalEdit && rateVal > 0) {
+      const effectiveRate = isRatePerBase1000 ? rateVal / 1000 : rateVal;
+      const calcQty = Math.round((targetRs / effectiveRate) * 10000) / 10000;
+      if (calcQty > 0) {
+        const displayQty = isRatePerBase1000 ? Math.round(calcQty) : calcQty;
+        setSaleQtyInput(String(displayQty));
+        const eq = calculateStockEquivalent(displayQty, saleUnit, item.product);
+        setStockDeductInput(String(eq.stockQty));
+        setConversionNote(eq.note);
       }
     }
   };
 
-  // Handler when user types in base unit (kg or litre)
-  const handleBaseUnitChange = (val: string) => {
-    setBaseUnitInput(val);
-    const num = parseFloat(val);
-    if (!isNaN(num) && num > 0) {
-      if (isKg || isLitre) {
-        const subVal = Math.round(num * 1000);
-        setSubUnitInput(subVal.toString());
-        setSubUnitLabel(num < 1 ? `${subVal}${isKg ? 'g' : 'ml'}` : `${num} ${unit}`);
-        const rate = parseFloat(unitPriceInput) || item.unitPrice;
-        setDirectTotalInput(((num * rate) - item.discount).toFixed(2));
-      } else {
-        setSubUnitInput(num.toString());
-      }
+  // Quick weight / qty preset button clicked
+  const applyPreset = (qty: number, unit: UnitType) => {
+    const rateVal = parseFloat(ratePerSaleUnitInput) || item.product.sellingPrice;
+    setSaleUnit(unit);
+    setSaleQtyInput(String(qty));
+    const eq = calculateStockEquivalent(qty, unit, item.product);
+    setStockDeductInput(String(eq.stockQty));
+    setConversionNote(eq.note);
+    setDirectTotalInput(String(computeTotalFromQtyAndRate(qty, unit, rateVal)));
+  };
+
+  // Build quick buttons appropriate for this product (including Oil kg quick switch!)
+  const quickButtons: { label: string; qty: number; unit: UnitType }[] = (() => {
+    const nameLower = item.product.name.toLowerCase();
+    const isOilOrLiquid =
+      masterUnit === 'litre' ||
+      masterUnit === 'ml' ||
+      nameLower.includes('oil') ||
+      nameLower.includes('tel') ||
+      nameLower.includes('ghee');
+
+    if (masterUnit === 'kg' || masterUnit === 'g') {
+      return [
+        { label: '100g', qty: 100, unit: 'g' },
+        { label: '250g', qty: 250, unit: 'g' },
+        { label: '500g', qty: 500, unit: 'g' },
+        { label: '1 kg', qty: 1, unit: 'kg' },
+        { label: '2 kg', qty: 2, unit: 'kg' },
+        { label: '5 kg', qty: 5, unit: 'kg' },
+      ];
     }
-  };
-
-  // Preset chip clicked
-  const handleSelectPreset = (preset: WeightPreset) => {
-    setBaseUnitInput(preset.qty.toString());
-    setSubUnitLabel(preset.label);
-    if (isKg || isLitre) {
-      setSubUnitInput(Math.round(preset.qty * 1000).toString());
+    if (isOilOrLiquid) {
+      return [
+        { label: '250 ml', qty: 250, unit: 'ml' },
+        { label: '500 ml', qty: 500, unit: 'ml' },
+        { label: '1 L', qty: 1, unit: 'litre' },
+        { label: '250 gm', qty: 250, unit: 'g' },
+        { label: '500 gm', qty: 500, unit: 'g' },
+        { label: '1 kg', qty: 1, unit: 'kg' },
+      ];
     }
-    const rate = parseFloat(unitPriceInput) || item.unitPrice;
-    setDirectTotalInput(((preset.qty * rate) - item.discount).toFixed(2));
-  };
+    return [
+      { label: `1 ${masterUnit}`, qty: 1, unit: masterUnit },
+      { label: `2 ${masterUnit}`, qty: 2, unit: masterUnit },
+      { label: `5 ${masterUnit}`, qty: 5, unit: masterUnit },
+      { label: '1 Dozen', qty: 1, unit: 'dozen' },
+      { label: '1 Patti', qty: 1, unit: 'patti' },
+      { label: '1 kg', qty: 1, unit: 'kg' },
+    ];
+  })();
 
-  // Target Rupees ("₹20 ka item") calculation
-  const handleRupeesWorthChange = (rupeesStr: string) => {
-    setRupeesWorthInput(rupeesStr);
-    const rupees = parseFloat(rupeesStr);
-    const currentRate = parseFloat(unitPriceInput) || item.unitPrice;
-
-    if (!isNaN(rupees) && rupees > 0 && currentRate > 0) {
-      // Calculate quantity
-      const calculatedQty = Math.round((rupees / currentRate) * 10000) / 10000;
-      setBaseUnitInput(calculatedQty.toString());
-      setDirectTotalInput(rupees.toFixed(2));
-
-      if (isKg || isLitre) {
-        const subVal = Math.round(calculatedQty * 1000);
-        setSubUnitInput(subVal.toString());
-        setSubUnitLabel(`${subVal}${isKg ? 'g' : 'ml'}`);
-      }
-    }
-  };
-
-  // Rate change
-  const handleRateChange = (newRateStr: string) => {
-    setUnitPriceInput(newRateStr);
-    const rate = parseFloat(newRateStr);
-    const qty = parseFloat(baseUnitInput) || item.quantity;
-    if (!isNaN(rate) && rate >= 0) {
-      setDirectTotalInput(((qty * rate) - item.discount).toFixed(2));
-    }
-  };
-
-  // Reset to default rate
-  const handleResetRate = () => {
-    const originalRate = item.product.sellingPrice;
-    setUnitPriceInput(originalRate.toString());
-    const qty = parseFloat(baseUnitInput) || item.quantity;
-    setDirectTotalInput(((qty * originalRate) - item.discount).toFixed(2));
-  };
-
-  // Confirm save
   const handleConfirm = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const finalQty = parseFloat(baseUnitInput);
-    if (isNaN(finalQty) || finalQty <= 0) {
-      alert('Please enter a valid quantity.');
+    const parsedSaleQty = parseFloat(saleQtyInput);
+    if (isNaN(parsedSaleQty) || parsedSaleQty <= 0) {
+      alert('Please enter a valid quantity or weight.');
       return;
     }
 
-    if (finalQty > item.product.stockQuantity) {
-      alert(`Entered quantity (${finalQty} ${unit}) exceeds available stock (${item.product.stockQuantity} ${unit}).`);
+    const parsedStockDeduct = parseFloat(stockDeductInput);
+    if (isNaN(parsedStockDeduct) || parsedStockDeduct <= 0) {
+      alert('Please enter a valid stock deduction quantity.');
       return;
     }
 
-    const parsedRate = parseFloat(unitPriceInput);
-    let currentRate = !isNaN(parsedRate) && parsedRate >= 0 ? parsedRate : item.product.sellingPrice;
-    let finalTotal = Math.round(((finalQty * currentRate) - item.discount) * 100) / 100;
-
-    if (pricingMode === 'direct_total') {
-      const overrideTotal = parseFloat(directTotalInput);
-      if (!isNaN(overrideTotal) && overrideTotal >= 0) {
-        finalTotal = Math.round(overrideTotal * 100) / 100;
-        if (finalQty > 0) {
-          currentRate = Math.round((finalTotal / finalQty) * 100) / 100;
-        }
-      }
-    } else if (pricingMode === 'worth') {
-      const worthTotal = parseFloat(rupeesWorthInput);
-      if (!isNaN(worthTotal) && worthTotal > 0) {
-        finalTotal = Math.round(worthTotal * 100) / 100;
-      }
+    if (parsedStockDeduct > item.product.stockQuantity) {
+      alert(
+        `Entered stock deduction (${parsedStockDeduct} ${masterUnit}) exceeds available stock (${item.product.stockQuantity} ${masterUnit}).`
+      );
+      return;
     }
 
+    const parsedTotal = parseFloat(directTotalInput);
+    const finalTotal =
+      !isNaN(parsedTotal) && parsedTotal >= 0
+        ? Math.round(parsedTotal * 100) / 100
+        : item.total;
+
+    // Derive unitPrice strictly per masterUnit so stockQty * unitPrice === finalTotal everywhere
+    const effectiveMasterUnitPrice =
+      Math.round((finalTotal / parsedStockDeduct) * 100) / 100;
+
+    const subLabel = formatReadableUnitLabel(parsedSaleQty, saleUnit);
     const isPriceChanged =
-      Math.abs(currentRate - item.product.sellingPrice) > 0.001 ||
-      Math.abs(finalTotal - ((finalQty * item.product.sellingPrice) - item.discount)) > 0.01;
+      Math.abs(effectiveMasterUnitPrice - item.product.sellingPrice) > 0.05 ||
+      saleUnit !== masterUnit;
 
     const updatedItem: CartItem = {
       ...item,
-      quantity: finalQty,
-      unitPrice: currentRate,
+      quantity: Math.round(parsedStockDeduct * 10000) / 10000,
+      unitPrice: effectiveMasterUnitPrice,
       total: Math.max(0, finalTotal),
-      subUnitLabel: subUnitLabel.trim() || undefined,
+      subUnitLabel: subLabel,
       isCustomPrice: isPriceChanged,
     };
 
@@ -224,7 +435,9 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
 
   const applySavedShortcutImmediately = (sc: ProductQuickShortcut) => {
     if (sc.quantity > item.product.stockQuantity) {
-      alert(`Saved weight (${sc.quantity} ${unit}) exceeds available stock (${item.product.stockQuantity} ${unit}).`);
+      alert(
+        `Saved qty (${sc.quantity} ${masterUnit}) exceeds available stock (${item.product.stockQuantity} ${masterUnit}).`
+      );
       return;
     }
     const updatedItem: CartItem = {
@@ -239,90 +452,68 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
     onClose();
   };
 
-  const presets = isKg ? KG_PRESETS : isLitre ? LITRE_PRESETS : [];
+  const previewTotalNum = Math.max(0, parseFloat(directTotalInput) || 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-      <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-lg w-full border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[92vh]">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-150"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-white dark:bg-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-gradient-to-r from-kirana-800 to-emerald-700 text-white">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center">
-              <Scale className="w-5 h-5 text-amber-300" />
+        <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-gradient-to-r from-[#003820] to-[#0f5132] text-white">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <Scale className="w-4 h-4 text-amber-300" />
             </div>
-            <div>
-              <h3 className="font-extrabold text-sm sm:text-base leading-tight">
-                Adjust Weight & Price (वजन व कीमत)
-              </h3>
-              <p className="text-[11px] text-emerald-100 truncate max-w-[240px] sm:max-w-xs font-semibold">
+            <div className="min-w-0">
+              <h3 className="font-extrabold text-sm leading-tight truncate">
                 {item.product.name}
+              </h3>
+              <p className="text-[11px] text-emerald-200">
+                Stock: <strong>{item.product.stockQuantity} {masterUnit}</strong> • Default: {formatINR(item.product.sellingPrice)}/{masterUnit}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Modal Body */}
-        <form onSubmit={handleConfirm} className="p-5 space-y-4 overflow-y-auto text-xs flex-1">
-          {/* Stock & Default Price Summary Banner */}
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
-                Store Base Selling Rate:
-              </span>
-              <span className="font-extrabold text-sm text-slate-800 dark:text-white">
-                {formatINR(item.product.sellingPrice)} / {item.product.unit}
-              </span>
-            </div>
-            <div className="text-right">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
-                Available Stock:
-              </span>
-              <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400">
-                {item.product.stockQuantity} {item.product.unit} in store
-              </span>
-            </div>
-          </div>
-
-          {/* Remembered Shortcuts for this Product */}
+        <form onSubmit={handleConfirm} className="p-4 space-y-3.5 overflow-y-auto text-xs flex-1">
+          {/* Remembered 1-Tap Shortcuts */}
           {savedShortcuts.length > 0 && (
-            <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold text-amber-900 dark:text-amber-200 flex items-center gap-1">
-                  <Zap className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Remembered Shortcuts (1-Tap Apply):</span>
-                </span>
-                <span className="text-[10px] text-amber-700 dark:text-amber-400 font-semibold">
-                  Tap to use immediately
-                </span>
-              </div>
+            <div className="p-2.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-1.5">
+              <span className="text-[10.5px] font-extrabold text-amber-900 dark:text-amber-200 flex items-center gap-1">
+                <Zap className="w-3.5 h-3.5 text-amber-600" />
+                <span>Recent Saved Rates / Weights (1-Tap):</span>
+              </span>
               <div className="flex flex-wrap gap-1.5">
                 {savedShortcuts.map((sc) => (
                   <div
                     key={sc.id}
-                    className="inline-flex items-center rounded-xl bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 shadow-2xs overflow-hidden"
+                    className="inline-flex items-center rounded-xl bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 overflow-hidden"
                   >
                     <button
                       type="button"
                       onClick={() => applySavedShortcutImmediately(sc)}
-                      className="px-2.5 py-1.5 text-[11px] font-extrabold text-slate-800 dark:text-white hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors flex items-center gap-1"
+                      className="px-2.5 py-1 text-[11px] font-extrabold text-slate-800 dark:text-white hover:bg-amber-100 dark:hover:bg-amber-900/50 cursor-pointer flex items-center gap-1"
                     >
-                      <Zap className="w-3 h-3 text-amber-500" />
-                      <span>{formatQuantityWithSubUnit(sc.quantity, item.product.unit, sc.subUnitLabel)}</span>
+                      <span>{formatQuantityWithSubUnit(sc.quantity, masterUnit, sc.subUnitLabel)}</span>
                       <span className="text-emerald-700 dark:text-emerald-400">• {formatINR(sc.total)}</span>
-                      <span className="text-[10px] text-slate-400 font-normal">({formatINR(sc.unitPrice)}/{item.product.unit})</span>
                     </button>
                     {onRemoveShortcut && (
                       <button
                         type="button"
                         onClick={() => onRemoveShortcut(item.product.id!, sc.id)}
-                        className="px-1.5 py-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors border-l border-amber-200 dark:border-amber-800"
-                        title="Remove saved shortcut"
+                        className="px-1.5 py-1 text-slate-400 hover:text-red-600 border-l border-amber-200 dark:border-amber-800 cursor-pointer"
+                        title="Remove shortcut"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -333,358 +524,177 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
             </div>
           )}
 
-          {/* 1. WEIGHT / QUANTITY SELECTION */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <Scale className="w-4 h-4 text-kirana-600" />
-                <span>1. Select Weight / Quantity (वजन चुनें) *</span>
-              </label>
-
-              {isFractional && (
-                <div className="flex rounded-lg bg-slate-100 dark:bg-slate-700 p-0.5 text-[10px] font-bold">
+          {/* Quick Weight / Unit Presets */}
+          <div>
+            <span className="text-[10.5px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
+              Quick Pick (1-Tap Weight / Unit)
+            </span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {quickButtons.map((btn) => {
+                const isSelected =
+                  saleUnit === btn.unit && Math.abs((parseFloat(saleQtyInput) || 0) - btn.qty) < 0.001;
+                return (
                   <button
+                    key={btn.label}
                     type="button"
-                    onClick={() => setActiveUnitTab('sub')}
-                    className={`px-2 py-1 rounded-md transition-all ${
-                      activeUnitTab === 'sub'
-                        ? 'bg-white dark:bg-slate-800 text-kirana-700 dark:text-white shadow-sm'
-                        : 'text-slate-500'
+                    onClick={() => applyPreset(btn.qty, btn.unit)}
+                    className={`py-2 px-2 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#003820] text-white border-[#003820] shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-700/70 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-600 hover:border-emerald-500'
                     }`}
                   >
-                    In {isKg ? 'Grams (gm)' : 'ml'}
+                    {btn.label}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveUnitTab('base')}
-                    className={`px-2 py-1 rounded-md transition-all ${
-                      activeUnitTab === 'base'
-                        ? 'bg-white dark:bg-slate-800 text-kirana-700 dark:text-white shadow-sm'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    In {isKg ? 'Kg (किलो)' : 'Litres'}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Quick Weight Chips (25g, 50g, 100g, 250g, 500g, 1kg, etc.) */}
-            {isFractional && (
-              <div className="space-y-1">
-                <span className="text-[10px] text-slate-400 font-semibold block">
-                  Quick 1-Tap Weight Chips (दबाकर चुनें):
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {presets.map((preset) => {
-                    const isSelected = Math.abs(parseFloat(baseUnitInput) - preset.qty) < 0.001;
-                    return (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => handleSelectPreset(preset)}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                          isSelected
-                            ? 'bg-kirana-700 text-white border-kirana-700 shadow-sm scale-105'
-                            : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-600'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Custom Weight Input */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              {isFractional ? (
-                <>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                      Grams / ml ({subUnitName}):
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        step="any"
-                        min="1"
-                        placeholder="e.g. 25, 250"
-                        value={subUnitInput}
-                        onChange={(e) => handleSubUnitChange(e.target.value)}
-                        className="w-full px-3 py-2 text-sm font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-kirana-500"
-                      />
-                      <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">
-                        {isKg ? 'gm' : 'ml'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                      In Base Unit ({baseUnitName}):
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        step="any"
-                        min="0.001"
-                        placeholder="e.g. 0.25"
-                        value={baseUnitInput}
-                        onChange={(e) => handleBaseUnitChange(e.target.value)}
-                        className="w-full px-3 py-2 text-sm font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-kirana-500"
-                      />
-                      <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">
-                        {item.product.unit}
-                      </span>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="col-span-2 space-y-1">
-                  <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                    Quantity ({item.product.unit}):
-                  </label>
-                  <input
-                    type="number"
-                    step="1"
-                    min="1"
-                    value={baseUnitInput}
-                    onChange={(e) => handleBaseUnitChange(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-kirana-500"
-                  />
-                </div>
-              )}
+                );
+              })}
             </div>
           </div>
 
-          <div className="border-t border-slate-100 dark:border-slate-700" />
+          {/* Connected 3 Inputs: Weight + Unit | Today Rate | Final Price ₹ */}
+          <div className="grid grid-cols-2 gap-2.5">
+            {/* Box 1: Qty / Weight + Unit Selector */}
+            <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-600 focus-within:border-emerald-600">
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <label className="text-[10.5px] font-bold text-slate-500">Qty / Weight</label>
+                <select
+                  value={saleUnit}
+                  onChange={(e) => handleSaleUnitChange(e.target.value as UnitType)}
+                  className="text-[11px] font-extrabold bg-white dark:bg-slate-800 text-[#003820] dark:text-emerald-300 border border-slate-300 dark:border-slate-600 rounded-lg px-1.5 py-0.5 outline-none cursor-pointer"
+                >
+                  {ALL_SALE_UNITS.map((u) => (
+                    <option key={u.value} value={u.value}>
+                      {u.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <input
+                type="number"
+                step="any"
+                min="0.001"
+                value={saleQtyInput}
+                onChange={(e) => handleSaleQtyChange(e.target.value)}
+                className="w-full bg-transparent text-xl font-black text-[#003820] dark:text-white outline-none"
+              />
+            </div>
 
-          {/* 2. PRICE & RATE ADJUSTMENT SECTION */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <IndianRupee className="w-4 h-4 text-emerald-600" />
-                <span>2. Price & Rate Adjustment (कीमत व दर तय करें)</span>
+            {/* Box 2: Today's Rate */}
+            <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-600 focus-within:border-emerald-600">
+              <label className="text-[10.5px] font-bold text-slate-500 block mb-1">
+                Today Rate (₹/{rateUnitDisplayLabel})
               </label>
+              <div className="flex items-center gap-1">
+                <IndianRupee className="w-4 h-4 text-slate-400 shrink-0" />
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={ratePerSaleUnitInput}
+                  onChange={(e) => handleRateChange(e.target.value)}
+                  className="w-full bg-transparent text-xl font-black text-slate-900 dark:text-white outline-none"
+                />
+              </div>
+            </div>
 
-              {parseFloat(unitPriceInput) !== item.product.sellingPrice && (
+            {/* Box 3: Final Price ₹ (Full width highlight) */}
+            <div className="col-span-2 p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border-2 border-emerald-500/60">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-[11px] font-extrabold text-emerald-900 dark:text-emerald-200">
+                  Final Price ₹ (Type ₹ directly for &ldquo;₹50 ka do&rdquo;)
+                </label>
                 <button
                   type="button"
-                  onClick={handleResetRate}
-                  className="text-[10px] text-amber-600 hover:text-amber-700 font-bold flex items-center gap-1"
+                  onClick={() => setLockWeightOnTotalEdit((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border cursor-pointer ${
+                    lockWeightOnTotalEdit
+                      ? 'bg-amber-100 text-amber-900 border-amber-300'
+                      : 'bg-white text-emerald-800 border-emerald-300'
+                  }`}
+                  title="Toggle whether changing ₹ auto-calculates weight or keeps weight fixed"
                 >
-                  <RotateCcw className="w-3 h-3" />
-                  Reset to Store Price
+                  {lockWeightOnTotalEdit ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                  <span>{lockWeightOnTotalEdit ? 'Weight Locked' : 'Auto Weight'}</span>
                 </button>
-              )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <IndianRupee className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={directTotalInput}
+                  onChange={(e) => handleDirectTotalChange(e.target.value)}
+                  className="w-full bg-transparent text-2xl font-black text-[#003820] dark:text-emerald-300 outline-none"
+                />
+              </div>
             </div>
-
-            {/* Pricing Mode Selector */}
-            <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-700 rounded-xl text-[11px] font-bold">
-              <button
-                type="button"
-                onClick={() => setPricingMode('rate')}
-                className={`py-2 rounded-lg transition-all ${
-                  pricingMode === 'rate'
-                    ? 'bg-kirana-700 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Rate (₹/{item.product.unit})
-              </button>
-              <button
-                type="button"
-                onClick={() => setPricingMode('worth')}
-                className={`py-2 rounded-lg transition-all ${
-                  pricingMode === 'worth'
-                    ? 'bg-emerald-700 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                ₹ Worth (रुपये का माल)
-              </button>
-              <button
-                type="button"
-                onClick={() => setPricingMode('direct_total')}
-                className={`py-2 rounded-lg transition-all ${
-                  pricingMode === 'direct_total'
-                    ? 'bg-blue-700 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Fixed Item Total (₹)
-              </button>
-            </div>
-
-            {/* Mode A: Adjust Rate per Unit */}
-            {pricingMode === 'rate' && (
-              <div className="space-y-1.5 bg-slate-50 dark:bg-slate-900/40 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
-                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block">
-                  Selling Rate for this Customer (₹ per {item.product.unit}):
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 font-bold text-slate-400">₹</span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    placeholder="Enter rate"
-                    value={unitPriceInput}
-                    onChange={(e) => handleRateChange(e.target.value)}
-                    className="w-full pl-7 pr-3 py-2 text-sm font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-kirana-500"
-                  />
-                </div>
-                <div className="flex gap-1.5 overflow-x-auto pt-1">
-                  {[-5, -10, +5, +10].map((adj) => (
-                    <button
-                      key={adj}
-                      type="button"
-                      onClick={() => {
-                        const cur = parseFloat(unitPriceInput) || item.product.sellingPrice;
-                        handleRateChange(Math.max(0, cur + adj).toString());
-                      }}
-                      className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-[10px] font-semibold text-slate-700 dark:text-slate-200"
-                    >
-                      {adj > 0 ? `+₹${adj}` : `-₹${Math.abs(adj)}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Mode B: Sell by Fixed Rupees ("₹20 ka jeera", "₹50 ka tel") */}
-            {pricingMode === 'worth' && (
-              <div className="space-y-2 bg-emerald-50 dark:bg-emerald-950/40 p-3 rounded-2xl border border-emerald-200 dark:border-emerald-800">
-                <div>
-                  <label className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200 block">
-                    Customer Wants Item of Fixed Rupees (रुपये के हिसाब से):
-                  </label>
-                  <p className="text-[10px] text-emerald-700 dark:text-emerald-300">
-                    Auto-calculates the exact weight for this amount based on rate ₹{unitPriceInput}/{item.product.unit}.
-                  </p>
-                </div>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 font-bold text-emerald-600">₹</span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="1"
-                    placeholder="e.g. 10, 20, 50, 100"
-                    value={rupeesWorthInput}
-                    onChange={(e) => handleRupeesWorthChange(e.target.value)}
-                    className="w-full pl-7 pr-3 py-2 text-sm font-bold bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 rounded-xl focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-                {/* Fast Rupees Suggestions */}
-                <div className="flex gap-1.5 overflow-x-auto pt-0.5">
-                  {[10, 20, 30, 50, 100, 200].map((rs) => (
-                    <button
-                      key={rs}
-                      type="button"
-                      onClick={() => handleRupeesWorthChange(rs.toString())}
-                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-emerald-300 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 transition-colors"
-                    >
-                      ₹{rs}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Mode C: Direct Total Override */}
-            {pricingMode === 'direct_total' && (
-              <div className="space-y-1.5 bg-blue-50 dark:bg-blue-950/40 p-3 rounded-2xl border border-blue-200 dark:border-blue-800">
-                <label className="text-[11px] font-bold text-blue-900 dark:text-blue-200 block">
-                  Override Item Total Directly (कुल कीमत राउंड-ऑफ या बदलें):
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 font-bold text-blue-600">₹</span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    placeholder="Enter final total for this item"
-                    value={directTotalInput}
-                    onChange={(e) => setDirectTotalInput(e.target.value)}
-                    className="w-full pl-7 pr-3 py-2 text-sm font-bold bg-white dark:bg-slate-800 border border-blue-300 dark:border-blue-700 rounded-xl focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <p className="text-[10px] text-blue-700 dark:text-blue-300">
-                  Overrides the calculated price for loose items or counter bargaining.
-                </p>
-              </div>
-            )}
           </div>
 
-          {/* FINAL PREVIEW CARD */}
-          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-kirana-50 to-emerald-50 dark:from-slate-900 dark:to-slate-900 border border-kirana-200 dark:border-slate-700 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">
-                Bill Line Summary (बिल में दर्ज होगा):
-              </span>
-              <span className="font-extrabold text-sm text-slate-900 dark:text-white">
-                {subUnitLabel ? `${subUnitLabel} (${baseUnitInput} ${unit})` : `${baseUnitInput} ${unit}`}
-              </span>
-              <span className="text-[11px] text-slate-500 block">
-                @ {formatINR(parseFloat(unitPriceInput) || item.unitPrice)} / {item.product.unit}
-              </span>
+          {/* Transparent Stock Deduction Box (Prevents Stock Imbalance!) */}
+          <div className="p-2.5 rounded-xl bg-slate-100/80 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+              <Package className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <div>
+                <span className="font-bold">Stock Deduct:</span>
+                {conversionNote && (
+                  <span className="ml-1 text-[10px] text-amber-700 dark:text-amber-400 font-semibold">
+                    ({conversionNote})
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="text-right">
-              <span className="text-[10px] font-bold text-slate-400 block uppercase">
-                Item Total:
-              </span>
-              <span className="text-xl font-black text-kirana-800 dark:text-kirana-400">
-                {formatINR(parseFloat(directTotalInput) || 0)}
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                step="any"
+                min="0.001"
+                value={stockDeductInput}
+                onChange={(e) => setStockDeductInput(e.target.value)}
+                className="w-20 px-2 py-1 text-right rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 font-extrabold text-xs text-slate-900 dark:text-white"
+              />
+              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                {masterUnit}
               </span>
             </div>
           </div>
 
-          {/* Remember & Store Default Options */}
-          <div className="space-y-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700">
-            <label className="flex items-center gap-2 cursor-pointer select-none">
+          {/* Memory Checkboxes */}
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-2 p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 cursor-pointer">
               <input
                 type="checkbox"
                 checked={rememberShortcut}
                 onChange={(e) => setRememberShortcut(e.target.checked)}
-                className="w-4 h-4 rounded text-kirana-600 focus:ring-kirana-500 cursor-pointer"
+                className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
               />
-              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                Remember weight &amp; price as 1-tap POS shortcut (अगले ग्राहक के लिए याद रखें)
+              <span className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
+                Remember this rate &amp; weight shortcut for next bills
               </span>
             </label>
 
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={updateCatalogPrice}
-                onChange={(e) => setUpdateCatalogPrice(e.target.checked)}
-                className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-              />
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Also update store base price ({formatINR(parseFloat(unitPriceInput) || item.product.sellingPrice)}/{unit}) permanently
-              </span>
-            </label>
+            {saleUnit === masterUnit && (
+              <label className="flex items-center gap-2 px-2 py-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={updateCatalogPrice}
+                  onChange={(e) => setUpdateCatalogPrice(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded text-amber-600 focus:ring-amber-500"
+                />
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                  Also save as new default rate in Inventory ({formatINR(parseFloat(ratePerSaleUnitInput) || item.product.sellingPrice)}/{masterUnit})
+                </span>
+              </label>
+            )}
           </div>
 
-          {/* Action Buttons */}
-          <div className="pt-2 flex justify-end gap-2 border-t border-slate-100 dark:border-slate-700">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 font-bold transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2.5 bg-kirana-700 hover:bg-kirana-800 text-white font-extrabold rounded-xl shadow-md transition-all active:scale-95 flex items-center gap-1.5"
-            >
-              <Check className="w-4 h-4" />
-              <span>Apply to Bill (बिल में जोड़ें)</span>
-            </button>
-          </div>
+          {/* Save Button */}
+          <button
+            type="submit"
+            className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#003820] to-[#059669] hover:from-[#002816] hover:to-[#047857] text-white font-black text-sm shadow-lg shadow-emerald-900/20 active:scale-[0.99] transition-all cursor-pointer"
+          >
+            ✅ Add to Bill — {formatINR(previewTotalNum)}
+          </button>
         </form>
       </div>
     </div>
