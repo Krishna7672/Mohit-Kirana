@@ -267,9 +267,10 @@ export const DashboardView: React.FC<Props> = ({
       </div>
 
       {/* 4. Quick Action Shortcuts Launchpad */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
         {[
           { label: 'New Bill', sub: 'Fast POS', icon: 'point_of_sale', color: 'bg-[#6cf8bb]/30 text-[#006c49]', action: () => setActiveTab('pos') },
+          { label: 'Request Stock', sub: 'Order items', icon: 'playlist_add_check', color: 'bg-teal-50 text-teal-800', action: () => setActiveTab('request-stock') },
           { label: 'Add Product', sub: 'Inventory item', icon: 'add_circle', color: 'bg-emerald-50 text-[#006c49]', action: onQuickNewProduct },
           { label: 'Add Customer', sub: 'New Party', icon: 'person_add', color: 'bg-blue-50 text-blue-700', action: onQuickNewCustomer },
           { label: 'Stock Inward', sub: 'Supplier bill', icon: 'move_to_inbox', color: 'bg-amber-50 text-amber-700', action: () => setActiveTab('purchases') },
@@ -408,12 +409,20 @@ export const DashboardView: React.FC<Props> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={() => setActiveTab('inventory')}
-            className="px-4 py-2 bg-[#6e3900] hover:bg-[#4d2600] text-white rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
-          >
-            Manage Low Stock
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              onClick={() => setActiveTab('request-stock')}
+              className="px-4 py-2 bg-[#006c49] hover:bg-[#005236] text-white rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+            >
+              Order Low Stock →
+            </button>
+            <button
+              onClick={() => setActiveTab('inventory')}
+              className="px-4 py-2 bg-[#6e3900] hover:bg-[#4d2600] text-white rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+            >
+              Manage Low Stock
+            </button>
+          </div>
         </div>
       )}
 
@@ -434,25 +443,22 @@ export const DashboardView: React.FC<Props> = ({
             <div className="flex items-center bg-[#eaedff] p-1 rounded-xl text-xs font-bold gap-0.5">
               <button
                 onClick={() => setChartRange('7days')}
-                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                  chartRange === '7days' ? 'bg-[#006c49] text-white shadow-xs' : 'text-[#404942]'
-                }`}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${chartRange === '7days' ? 'bg-[#006c49] text-white shadow-xs' : 'text-[#404942]'
+                  }`}
               >
                 Last 7 Days
               </button>
               <button
                 onClick={() => setChartRange('30days')}
-                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                  chartRange === '30days' ? 'bg-[#006c49] text-white shadow-xs' : 'text-[#404942]'
-                }`}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${chartRange === '30days' ? 'bg-[#006c49] text-white shadow-xs' : 'text-[#404942]'
+                  }`}
               >
                 Last 30 Days
               </button>
               <button
                 onClick={() => setChartRange('months')}
-                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                  chartRange === 'months' ? 'bg-[#006c49] text-white shadow-xs' : 'text-[#404942]'
-                }`}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${chartRange === 'months' ? 'bg-[#006c49] text-white shadow-xs' : 'text-[#404942]'
+                  }`}
               >
                 Monthly
               </button>
@@ -498,13 +504,12 @@ export const DashboardView: React.FC<Props> = ({
                 stats.topSelling.map((prod, idx) => (
                   <div key={idx} className="flex items-center justify-between text-xs pb-2 border-b border-slate-100 last:border-none">
                     <div className="flex items-center gap-2.5 truncate pr-2">
-                      <span className={`w-5 h-5 rounded-full font-black text-[10px] flex items-center justify-center shrink-0 ${
-                        idx === 0
-                          ? 'bg-[#6cf8bb] text-[#003820]'
-                          : idx === 1
+                      <span className={`w-5 h-5 rounded-full font-black text-[10px] flex items-center justify-center shrink-0 ${idx === 0
+                        ? 'bg-[#6cf8bb] text-[#003820]'
+                        : idx === 1
                           ? 'bg-slate-200 text-slate-800'
                           : 'bg-slate-100 text-slate-600'
-                      }`}>
+                        }`}>
                         {idx + 1}
                       </span>
                       <div className="truncate">
@@ -593,15 +598,14 @@ export const DashboardView: React.FC<Props> = ({
                       </span>
                     </td>
                     <td className="py-3 px-4">
-                      <span className={`inline-block px-2.5 py-0.5 rounded-full font-black text-[10px] uppercase tracking-wider ${
-                        inv.paymentMethod === 'upi'
-                          ? 'bg-indigo-100 text-indigo-700'
-                          : inv.paymentMethod === 'cash'
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full font-black text-[10px] uppercase tracking-wider ${inv.paymentMethod === 'upi'
+                        ? 'bg-indigo-100 text-indigo-700'
+                        : inv.paymentMethod === 'cash'
                           ? 'bg-[#6cf8bb]/40 text-[#006c49]'
                           : inv.paymentMethod === 'udhar'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-slate-100 text-slate-700'
-                      }`}>
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}>
                         {inv.paymentMethod}
                       </span>
                     </td>
