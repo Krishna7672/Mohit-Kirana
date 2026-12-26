@@ -15,6 +15,7 @@ const InventoryView = lazy(() => import('./views/InventoryView').then((m) => ({ 
 const CustomerManagementView = lazy(() => import('./views/CustomerManagementView').then((m) => ({ default: m.CustomerManagementView })));
 const UdharKhataView = lazy(() => import('./views/UdharKhataView').then((m) => ({ default: m.UdharKhataView })));
 const PurchasesView = lazy(() => import('./views/PurchasesView').then((m) => ({ default: m.PurchasesView })));
+const RequestStockView = lazy(() => import('./views/RequestStockView').then((m) => ({ default: m.RequestStockView })));
 const ReportsView = lazy(() => import('./views/ReportsView').then((m) => ({ default: m.ReportsView })));
 const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })));
 const CreditScoreView = lazy(() => import('./views/CreditScoreView').then((m) => ({ default: m.CreditScoreView })));
@@ -42,15 +43,18 @@ function parseCustomerPortalRoute(): { isPortal: boolean; initialUsername: strin
 }
 
 const ViewLoader = () => (
-  <div className="space-y-4 animate-pulse py-4">
-    <div className="h-28 rounded-3xl bg-emerald-900/10 dark:bg-slate-800" />
+  <div className="space-y-4 py-3" aria-label="Loading view">
+    <div className="h-28 rounded-3xl kirana-skeleton" />
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80" />
-      <div className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80" />
-      <div className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80" />
-      <div className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80" />
+      <div className="h-24 rounded-2xl kirana-skeleton" />
+      <div className="h-24 rounded-2xl kirana-skeleton" />
+      <div className="h-24 rounded-2xl kirana-skeleton" />
+      <div className="h-24 rounded-2xl kirana-skeleton" />
     </div>
-    <div className="h-48 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60" />
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="lg:col-span-7 h-56 rounded-2xl kirana-skeleton" />
+      <div className="lg:col-span-5 h-56 rounded-2xl kirana-skeleton" />
+    </div>
   </div>
 );
 
@@ -425,6 +429,8 @@ export function App() {
               )}
 
               {activeTab === 'purchases' && <PurchasesView settings={settings} />}
+
+              {activeTab === 'request-stock' && <RequestStockView settings={settings} />}
 
               {activeTab === 'reports' && (
                 <ReportsView

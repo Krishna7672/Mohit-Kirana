@@ -9,6 +9,7 @@ export type ActiveTab =
   | 'udhar'
   | 'credit-score'
   | 'purchases'
+  | 'request-stock'
   | 'reports'
   | 'settings';
 
@@ -60,6 +61,7 @@ export const Navigation: React.FC<Props> = ({
     { id: 'pos', label: 'POS Billing', hindiLabel: 'बिलिंग', iconName: 'point_of_sale', highlight: true },
     { id: 'inventory', label: 'Inventory', hindiLabel: 'सामान सूची', iconName: 'inventory_2', badge: lowStockCount > 0 ? lowStockCount : undefined },
     { id: 'purchases', label: 'Stock Inward', hindiLabel: 'आवक माल', iconName: 'move_to_inbox' },
+    { id: 'request-stock', label: 'Request Stock', hindiLabel: 'माल ऑर्डर लिस्ट', iconName: 'playlist_add_check' },
     { id: 'customers', label: 'Customers', hindiLabel: 'ग्राहक विवरण', iconName: 'contacts' },
     { id: 'udhar', label: 'Udhar Khata', hindiLabel: 'उधार खाता', iconName: 'menu_book' },
     { id: 'reports', label: 'Reports', hindiLabel: 'दैनिक रिपोर्ट', iconName: 'insights' },
@@ -94,7 +96,7 @@ export const Navigation: React.FC<Props> = ({
         {/* 9 Navigation Modules */}
         <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto">
           <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#707971]">
-            Store Navigation (9 Modules)
+            Store Navigation (10 Modules)
           </div>
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
@@ -295,7 +297,7 @@ export const Navigation: React.FC<Props> = ({
 
               <div className="space-y-1 text-xs font-bold overflow-y-auto max-h-[60vh]">
                 <span className="text-[10px] uppercase tracking-wider text-[#707971] px-2 block mb-1">
-                  Store Navigation (9 Modules)
+                  Store Navigation (10 Modules)
                 </span>
                 {navItems.map((item, idx) => {
                   const isActive = activeTab === item.id;
@@ -487,7 +489,7 @@ export const Navigation: React.FC<Props> = ({
             <div className="tab-icon-wrap relative flex items-center justify-center px-3 py-1 rounded-full">
               <span className="material-symbols-outlined text-[22px]">apps</span>
             </div>
-            <span className="text-[11px] font-medium mt-0.5">More (9)</span>
+            <span className="text-[11px] font-medium mt-0.5">More (10)</span>
           </button>
         </div>
       </nav>
