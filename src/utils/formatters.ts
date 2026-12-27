@@ -187,6 +187,18 @@ export function formatQuantityWithSubUnit(qty: number, unit: string, subUnitLabe
     return `${qty}ml`;
   }
 
+  if (unit === 'dozen') {
+    if (qty % 1 !== 0) {
+      const wholeDozen = Math.floor(qty);
+      const remPieces = Math.round((qty - wholeDozen) * 12);
+      if (remPieces >= 12) return `${wholeDozen + 1} dozen`;
+      if (remPieces === 0) return `${wholeDozen} dozen`;
+      if (wholeDozen === 0) return `${remPieces} pc`;
+      return `${wholeDozen} dozen ${remPieces} pc`;
+    }
+    return `${qty} dozen`;
+  }
+
   if (unit === 'pack4') {
     return `${qty} Pack (4pc)`;
   }

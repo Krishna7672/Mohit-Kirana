@@ -196,29 +196,56 @@ export const POSBillingView: React.FC<Props> = ({
     const isP4 = product.unit === 'pack4' || product.name.toLowerCase().includes('pack of 4') || (product.packSize === 4);
     const isPatti = product.unit === 'patti' || product.name.toLowerCase().includes('patti') || product.name.toLowerCase().includes('लड़ी');
     const isDozen = product.unit === 'dozen' || product.name.toLowerCase().includes('dozen') || product.name.toLowerCase().includes('दर्जन');
+    const isPackUnit = ['pack4', 'patti', 'dozen'].includes(product.unit);
 
     if (isP4) {
       const packCount = product.packSize || 4;
-      const piecePrice = product.sellingPrice;
-      const packPrice = product.packPrice || (piecePrice * packCount > 10 ? piecePrice * packCount - 5 : piecePrice * packCount);
-      return { isMultipack: true, type: 'pack4', packCount, packPrice, piecePrice, packLabel: `Pack ${packCount}pc`, pieceLabel: '1 Soap' };
+      const hasPackPrice = Boolean(product.packPrice && product.packPrice > 0);
+      const packPrice = hasPackPrice
+        ? product.packPrice!
+        : product.unit === 'pack4' && product.sellingPrice > 20
+          ? product.sellingPrice
+          : product.sellingPrice * packCount > 10
+            ? product.sellingPrice * packCount - 5
+            : product.sellingPrice * packCount;
+      const piecePrice =
+        product.unit === 'pack4' && !hasPackPrice && product.sellingPrice > 20
+          ? Math.round((packPrice / packCount) * 100) / 100
+          : product.sellingPrice;
+      const masterUnitRate = isPackUnit ? packPrice : piecePrice;
+      return { isMultipack: true, isPackUnit, type: 'pack4', packCount, packPrice, piecePrice, masterUnitRate, packLabel: `Pack ${packCount}pc`, pieceLabel: '1 Soap' };
     }
 
     if (isPatti) {
       const packCount = product.packSize || 12;
-      const piecePrice = product.sellingPrice;
-      const packPrice = product.packPrice || (piecePrice * packCount > 15 ? piecePrice * packCount - 15 : piecePrice * packCount);
-      return { isMultipack: true, type: 'patti', packCount, packPrice, piecePrice, packLabel: `लड़ी ${packCount}x`, pieceLabel: '1 Pkt' };
+      const hasPackPrice = Boolean(product.packPrice && product.packPrice > 0);
+      const packPrice = hasPackPrice
+        ? product.packPrice!
+        : product.unit === 'patti' && product.sellingPrice >= packCount * 2
+          ? product.sellingPrice
+          : product.sellingPrice * packCount > 15
+            ? product.sellingPrice * packCount - 15
+            : product.sellingPrice * packCount;
+      const piecePrice =
+        product.unit === 'patti' && hasPackPrice && product.sellingPrice >= packPrice * 0.8
+          ? Math.round((packPrice / packCount) * 100) / 100
+          : product.unit === 'patti' && !hasPackPrice && product.sellingPrice >= packCount * 2
+            ? Math.round((packPrice / packCount) * 100) / 100
+            : product.sellingPrice;
+      const masterUnitRate = isPackUnit ? packPrice : piecePrice;
+      return { isMultipack: true, isPackUnit, type: 'patti', packCount, packPrice, piecePrice, masterUnitRate, packLabel: `लड़ी ${packCount}x`, pieceLabel: '1 Pkt' };
     }
 
     if (isDozen) {
-      const packCount = 12;
-      const packPrice = product.packPrice || product.sellingPrice;
-      const piecePrice = Math.round((packPrice / 12) * 10) / 10;
-      return { isMultipack: true, type: 'dozen', packCount, packPrice, piecePrice, packLabel: 'Dozen 12x', pieceLabel: '1 Pc' };
+      const packCount = product.packSize || 12;
+      const hasPackPrice = Boolean(product.packPrice && product.packPrice > 0);
+      const packPrice = hasPackPrice ? product.packPrice! : product.sellingPrice;
+      const piecePrice = Math.round((packPrice / packCount) * 100) / 100;
+      const masterUnitRate = isPackUnit ? packPrice : piecePrice;
+      return { isMultipack: true, isPackUnit, type: 'dozen', packCount, packPrice, piecePrice, masterUnitRate, packLabel: `Dozen ${packCount}x`, pieceLabel: '1 Pc' };
     }
 
-    return { isMultipack: false, type: '', packCount: 1, packPrice: product.sellingPrice, piecePrice: product.sellingPrice, packLabel: '', pieceLabel: '' };
+    return { isMultipack: false, isPackUnit: false, type: '', packCount: 1, packPrice: product.sellingPrice, piecePrice: product.sellingPrice, masterUnitRate: product.sellingPrice, packLabel: '', pieceLabel: '' };
   };
 
   // Open custom weight/price modal cleanly (without mutating cart on Cancel)
@@ -269,11 +296,12 @@ export const POSBillingView: React.FC<Props> = ({
       const existingIndex = prevCart.findIndex((item) => item.product.id === product.id);
       if (existingIndex > -1) {
         const item = prevCart[existingIndex];
-        const newQty = Math.round((item.quantity + qtyToAdd) * 1000) / 1000;
-        if (newQty > product.stockQuantity) {
-          alert(`Cannot add more than available stock (${product.stockQuantity} ${product.unit}).`);
+        const rawNewQty = Math.round((item.quantity + qtyToAdd) * 10000) / 10000;
+        if (rawNewQty > product.stockQuantity + 0.0005) {
+          alert(`Cannot add more than available stock (${formatQuantityWithSubUnit(product.stockQuantity, product.unit)}).`);
           return prevCart;
         }
+        const newQty = Math.min(rawNewQty, product.stockQuantity);
         const effectiveRate = customUnitPrice !== undefined ? customUnitPrice : item.unitPrice;
         const effectiveTotal =
           customLineTotal !== undefined && item.quantity === 0
@@ -284,16 +312,20 @@ export const POSBillingView: React.FC<Props> = ({
           ...item,
           quantity: newQty,
           unitPrice: effectiveRate,
-          isCustomPrice: customUnitPrice !== undefined ? customUnitPrice !== product.sellingPrice : item.isCustomPrice,
-          subUnitLabel: subUnitLabel || item.subUnitLabel,
+          isCustomPrice: customUnitPrice !== undefined ? Math.abs(customUnitPrice - product.sellingPrice) > 0.01 : item.isCustomPrice,
+          subUnitLabel: subUnitLabel !== undefined ? (subUnitLabel || undefined) : item.subUnitLabel,
           total: Math.max(0, effectiveTotal),
         };
         return updated;
       } else {
-        const initialQty = Math.min(qtyToAdd, product.stockQuantity);
+        if (qtyToAdd > product.stockQuantity + 0.0005) {
+          alert(`Cannot add more than available stock (${formatQuantityWithSubUnit(product.stockQuantity, product.unit)}).`);
+          return prevCart;
+        }
+        const initialQty = Math.min(Math.round(qtyToAdd * 10000) / 10000, product.stockQuantity);
         const unitPrice = customUnitPrice !== undefined ? customUnitPrice : product.sellingPrice;
         const initialTotal =
-          customLineTotal !== undefined && initialQty === qtyToAdd
+          customLineTotal !== undefined && Math.abs(initialQty - qtyToAdd) < 0.001
             ? customLineTotal
             : Math.round((initialQty * unitPrice) * 100) / 100;
         return [
@@ -304,7 +336,7 @@ export const POSBillingView: React.FC<Props> = ({
             unitPrice,
             discount: 0,
             subUnitLabel,
-            isCustomPrice: customUnitPrice !== undefined ? customUnitPrice !== product.sellingPrice : false,
+            isCustomPrice: customUnitPrice !== undefined ? Math.abs(customUnitPrice - product.sellingPrice) > 0.01 : false,
             total: Math.max(0, initialTotal),
           },
         ];
@@ -349,25 +381,26 @@ export const POSBillingView: React.FC<Props> = ({
 
   // Modify quantity in cart
   const updateQuantity = (productId: number, newQty: number, subUnitLabel?: string) => {
-    if (newQty <= 0) {
+    if (newQty <= 0.0001) {
       removeFromCart(productId);
       return;
     }
 
-    const roundedQty = Math.round(newQty * 1000) / 1000;
+    const roundedQty = Math.round(newQty * 10000) / 10000;
 
     setCart((prevCart) =>
       prevCart.map((item) => {
         if (item.product.id === productId) {
-          if (roundedQty > item.product.stockQuantity) {
-            alert(`Stock limit reached! Only ${item.product.stockQuantity} ${item.product.unit} available.`);
+          if (roundedQty > item.product.stockQuantity + 0.0005) {
+            alert(`Stock limit reached! Only ${formatQuantityWithSubUnit(item.product.stockQuantity, item.product.unit)} available.`);
             return item;
           }
+          const clampedQty = Math.min(roundedQty, item.product.stockQuantity);
           return {
             ...item,
-            quantity: roundedQty,
-            subUnitLabel: subUnitLabel !== undefined ? subUnitLabel : item.subUnitLabel,
-            total: Math.max(0, Math.round(((roundedQty * item.unitPrice) - item.discount) * 100) / 100),
+            quantity: clampedQty,
+            subUnitLabel: subUnitLabel !== undefined ? (subUnitLabel || undefined) : item.subUnitLabel,
+            total: Math.max(0, Math.round(((clampedQty * item.unitPrice) - item.discount) * 100) / 100),
           };
         }
         return item;
@@ -702,7 +735,7 @@ export const POSBillingView: React.FC<Props> = ({
         for (const item of cart) {
           const fresh = await db.products.get(item.product.id!);
           if (fresh) {
-            const newStock = Math.max(0, Math.round((fresh.stockQuantity - item.quantity) * 1000) / 1000);
+            const newStock = Math.max(0, Math.round((fresh.stockQuantity - item.quantity) * 10000) / 10000);
             await db.products.update(fresh.id!, {
               stockQuantity: newStock,
               updatedAt: now,
@@ -1233,6 +1266,24 @@ export const POSBillingView: React.FC<Props> = ({
                       {(() => {
                         const mp = getMultipackInfo(product);
                         if (mp.isMultipack && !isOutOfStock) {
+                          // When stock is tracked in packs (dozen/patti/pack4), 1 single piece is 1/packCount of master unit!
+                          const singlePieceMasterQty = mp.isPackUnit
+                            ? Math.round((1 / mp.packCount) * 10000) / 10000
+                            : 1;
+                          const fullPackMasterQty = mp.isPackUnit ? 1 : mp.packCount;
+                          const nextPiecesAfterAdd = mp.isPackUnit
+                            ? Math.round(((inCartQty + singlePieceMasterQty) * mp.packCount))
+                            : Math.round(inCartQty + 1);
+                          const pieceLabelAfterAdd =
+                            mp.type === 'patti'
+                              ? `${nextPiecesAfterAdd} Pkt`
+                              : mp.type === 'pack4'
+                                ? `${nextPiecesAfterAdd} Soap`
+                                : `${nextPiecesAfterAdd} Pc`;
+                          const fullPackRatePerMaster = mp.isPackUnit
+                            ? mp.packPrice
+                            : Math.round((mp.packPrice / mp.packCount) * 100) / 100;
+
                           return (
                             <div
                               className="mt-2 pt-1.5 border-t border-dashed border-indigo-200 dark:border-indigo-800/80 flex items-center gap-1.5"
@@ -1240,16 +1291,30 @@ export const POSBillingView: React.FC<Props> = ({
                             >
                               <button
                                 type="button"
-                                onClick={() => addToCart(product, 1, mp.pieceLabel, mp.piecePrice)}
-                                className="flex-1 py-1 px-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 hover:text-white dark:bg-indigo-950/60 dark:hover:bg-indigo-600 text-indigo-700 dark:text-indigo-300 font-extrabold text-[10px] text-center transition-all border border-indigo-200/60 dark:border-indigo-800"
-                                title={`Sell 1 single piece at ₹${mp.piecePrice}`}
+                                onClick={() =>
+                                  addToCart(
+                                    product,
+                                    singlePieceMasterQty,
+                                    pieceLabelAfterAdd,
+                                    mp.masterUnitRate
+                                  )
+                                }
+                                className="flex-1 py-1 px-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 hover:text-white dark:bg-indigo-950/60 dark:hover:bg-indigo-600 text-indigo-700 dark:text-indigo-300 font-extrabold text-[10px] text-center transition-all border border-indigo-200/60 dark:border-indigo-800 cursor-pointer"
+                                title={`Sell 1 single piece at ₹${mp.piecePrice} (up to ${Math.round(product.stockQuantity * (mp.isPackUnit ? mp.packCount : 1))} pcs in stock)`}
                               >
                                 + {mp.pieceLabel} ₹{mp.piecePrice}
                               </button>
                               <button
                                 type="button"
-                                onClick={() => addToCart(product, mp.packCount, mp.packLabel, Math.round((mp.packPrice / mp.packCount) * 100) / 100)}
-                                className="flex-1 py-1 px-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10px] text-center shadow-xs transition-all"
+                                onClick={() =>
+                                  addToCart(
+                                    product,
+                                    fullPackMasterQty,
+                                    mp.packLabel,
+                                    fullPackRatePerMaster
+                                  )
+                                }
+                                className="flex-1 py-1 px-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10px] text-center shadow-xs transition-all cursor-pointer"
                                 title={`Sell full pack of ${mp.packCount} at ₹${mp.packPrice}`}
                               >
                                 {mp.packLabel} ₹{mp.packPrice}
@@ -1452,72 +1517,91 @@ export const POSBillingView: React.FC<Props> = ({
                       </div>
 
                       {/* Stepper + Weight / Price Adjust Button */}
-                      <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-2 flex-wrap">
-                        {/* Quantity Stepper */}
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const step = isFractional ? 0.1 : 1;
-                              if (item.quantity <= (isFractional ? 0.05 : 1)) {
-                                updateQuantity(item.product.id!, 0);
-                              } else {
-                                const nextVal = Math.max(isFractional ? 0.025 : 0, Math.round((item.quantity - step) * 1000) / 1000);
-                                updateQuantity(item.product.id!, nextVal, '');
-                              }
-                            }}
-                            className="w-7 h-7 rounded-lg bg-slate-200 dark:bg-slate-600 flex items-center justify-center text-slate-700 dark:text-white hover:bg-slate-300 active:scale-95"
-                            title="Decrease quantity"
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
+                      {(() => {
+                        const mpCart = getMultipackInfo(item.product);
+                        const isPieceSubMode =
+                          mpCart.isPackUnit &&
+                          (item.quantity % 1 !== 0 ||
+                            Boolean(item.subUnitLabel && /\b(pc|pkt|soap|piece)/i.test(item.subUnitLabel)));
+                        const stepUnit = isPieceSubMode
+                          ? Math.round((1 / mpCart.packCount) * 10000) / 10000
+                          : isFractional
+                            ? 0.1
+                            : 1;
 
-                          <div className="relative">
-                            <input
-                              type="number"
-                              step={isFractional ? '0.025' : '1'}
-                              min="0.001"
-                              value={item.quantity}
-                              onChange={(e) => {
-                                const val = parseFloat(e.target.value);
-                                if (!isNaN(val)) updateQuantity(item.product.id!, val, '');
+                        const formatStepLabel = (targetQty: number) => {
+                          if (!isPieceSubMode) return '';
+                          const totalPcs = Math.max(1, Math.round(targetQty * mpCart.packCount));
+                          return mpCart.type === 'patti' ? `${totalPcs} Pkt` : `${totalPcs} Pc`;
+                        };
+
+                        return (
+                          <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-2 flex-wrap">
+                            {/* Quantity Stepper */}
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextVal = Math.round((item.quantity - stepUnit) * 10000) / 10000;
+                                  if (nextVal <= 0.005) {
+                                    updateQuantity(item.product.id!, 0);
+                                  } else {
+                                    updateQuantity(item.product.id!, nextVal, formatStepLabel(nextVal));
+                                  }
+                                }}
+                                className="w-7 h-7 rounded-lg bg-slate-200 dark:bg-slate-600 flex items-center justify-center text-slate-700 dark:text-white hover:bg-slate-300 active:scale-95 cursor-pointer"
+                                title="Decrease quantity"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+
+                              <div className="relative">
+                                <input
+                                  type="number"
+                                  step={isPieceSubMode ? '0.01' : isFractional ? '0.025' : '1'}
+                                  min="0.001"
+                                  value={item.quantity}
+                                  onChange={(e) => {
+                                    const val = parseFloat(e.target.value);
+                                    if (!isNaN(val)) updateQuantity(item.product.id!, val, '');
+                                  }}
+                                  className="w-16 text-center text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg py-1 text-slate-900 dark:text-white"
+                                />
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextVal = Math.round((item.quantity + stepUnit) * 10000) / 10000;
+                                  updateQuantity(item.product.id!, nextVal, formatStepLabel(nextVal));
+                                }}
+                                className="w-7 h-7 rounded-lg bg-slate-200 dark:bg-slate-600 flex items-center justify-center text-slate-700 dark:text-white hover:bg-slate-300 active:scale-95 cursor-pointer"
+                                title="Increase quantity"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+
+                              <span className="text-[11px] font-semibold text-slate-500 ml-1">
+                                {formatQuantityWithSubUnit(item.quantity, item.product.unit, item.subUnitLabel)}
+                              </span>
+                            </div>
+
+                            {/* Adjust Price & Weight Button */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCartItem(item);
+                                setIsWeightPriceModalOpen(true);
                               }}
-                              className="w-16 text-center text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg py-1 text-slate-900 dark:text-white"
-                            />
+                              className="flex items-center gap-1 px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-kirana-50 hover:text-kirana-800 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-600 shadow-xs transition-all active:scale-95 cursor-pointer"
+                              title="Edit weight, sale unit (kg/gm/dozen/patti/packet) or direct price"
+                            >
+                              <Scale className="w-3.5 h-3.5 text-kirana-600" />
+                              <span>Edit Wt / Unit / ₹</span>
+                            </button>
                           </div>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const step = isFractional ? 0.1 : 1;
-                              const nextVal = Math.round((item.quantity + step) * 1000) / 1000;
-                              updateQuantity(item.product.id!, nextVal, '');
-                            }}
-                            className="w-7 h-7 rounded-lg bg-slate-200 dark:bg-slate-600 flex items-center justify-center text-slate-700 dark:text-white hover:bg-slate-300 active:scale-95"
-                            title="Increase quantity"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-
-                          <span className="text-[11px] font-semibold text-slate-500 ml-1">
-                            {formatQuantityWithSubUnit(item.quantity, item.product.unit, item.subUnitLabel)}
-                          </span>
-                        </div>
-
-                        {/* Adjust Price & Weight Button */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingCartItem(item);
-                            setIsWeightPriceModalOpen(true);
-                          }}
-                          className="flex items-center gap-1 px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-kirana-50 hover:text-kirana-800 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-600 shadow-xs transition-all active:scale-95 cursor-pointer"
-                          title="Edit weight, sale unit (kg/gm/dozen/patti/packet) or direct price"
-                        >
-                          <Scale className="w-3.5 h-3.5 text-kirana-600" />
-                          <span>Edit Wt / Unit / ₹</span>
-                        </button>
-                      </div>
+                        );
+                      })()}
 
                       {/* Quick 1-Tap Weight Chips for kg & litre */}
                       {isFractional && (

@@ -266,31 +266,61 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
   };
 
   // Handle switching Sale Unit (kg, g, litre, ml, dozen, patti, packet, piece, etc.)
+  const getRateForSaleUnit = (targetUnit: UnitType, fallbackRate: number): number => {
+    const baseSelling = item.product.sellingPrice;
+    const packCnt = item.product.packSize || (masterUnit === 'pack4' ? 4 : 12);
+    const packRate = item.product.packPrice && item.product.packPrice > 0 ? item.product.packPrice : baseSelling;
+
+    if (targetUnit === masterUnit) {
+      return masterUnit === 'dozen' || masterUnit === 'patti' || masterUnit === 'pack4' ? packRate : baseSelling;
+    }
+    if ((masterUnit === 'kg' && targetUnit === 'g') || (masterUnit === 'litre' && targetUnit === 'ml')) {
+      return baseSelling; // Display rate stays per kg / per litre
+    }
+    if (targetUnit === 'dozen' && ['piece', 'packet'].includes(masterUnit)) {
+      return Math.round((item.product.packPrice || baseSelling * 12) * 100) / 100;
+    }
+    if (targetUnit === 'patti' && ['piece', 'packet'].includes(masterUnit)) {
+      return Math.round((item.product.packPrice || baseSelling * packCnt) * 100) / 100;
+    }
+    if (targetUnit === 'pack4' && ['piece', 'packet'].includes(masterUnit)) {
+      return Math.round((item.product.packPrice || baseSelling * packCnt) * 100) / 100;
+    }
+    if (['dozen', 'patti', 'pack4'].includes(masterUnit) && ['piece', 'packet', 'bottle'].includes(targetUnit)) {
+      if (item.product.packPrice && baseSelling < packRate / 2) {
+        return baseSelling;
+      }
+      return Math.round((packRate / packCnt) * 100) / 100;
+    }
+    return fallbackRate;
+  };
+
   const handleSaleUnitChange = (nextUnit: UnitType) => {
     const curQty = parseFloat(saleQtyInput) || 1;
     const curRate = parseFloat(ratePerSaleUnitInput) || item.product.sellingPrice;
 
     let nextQty = curQty;
-    let nextRate = curRate;
+    let nextRate = getRateForSaleUnit(nextUnit, curRate);
 
-    // Smart seamless conversion when toggling kg <-> g or litre <-> ml
+    // Smart seamless conversion when toggling kg <-> g, litre <-> ml, or pack <-> pieces
     if ((saleUnit === 'kg' && nextUnit === 'g') || (saleUnit === 'litre' && nextUnit === 'ml')) {
       nextQty = Math.round(curQty * 1000);
+      nextRate = curRate;
     } else if ((saleUnit === 'g' && nextUnit === 'kg') || (saleUnit === 'ml' && nextUnit === 'litre')) {
       nextQty = Math.round((curQty / 1000) * 10000) / 10000;
+      nextRate = curRate;
     } else if (nextUnit === 'dozen' && ['piece', 'packet'].includes(masterUnit)) {
       nextQty = 1;
-      nextRate = Math.round(item.product.sellingPrice * 12 * 100) / 100;
     } else if (nextUnit === 'patti' && ['piece', 'packet'].includes(masterUnit)) {
-      const cnt = item.product.packSize || 12;
       nextQty = 1;
-      nextRate = Math.round(item.product.sellingPrice * cnt * 100) / 100;
     } else if (nextUnit === 'pack4' && ['piece', 'packet'].includes(masterUnit)) {
-      const cnt = item.product.packSize || 4;
       nextQty = 1;
-      nextRate = Math.round(item.product.sellingPrice * cnt * 100) / 100;
-    } else if (nextUnit === masterUnit) {
-      nextRate = item.product.sellingPrice;
+    } else if (['dozen', 'patti', 'pack4'].includes(masterUnit) && ['piece', 'packet', 'bottle'].includes(nextUnit)) {
+      const cnt = item.product.packSize || (masterUnit === 'pack4' ? 4 : 12);
+      nextQty = Math.max(1, Math.round((parseFloat(stockDeductInput) || 1) * (['dozen', 'patti', 'pack4'].includes(saleUnit) ? cnt : 1)));
+    } else if (['dozen', 'patti', 'pack4'].includes(masterUnit) && nextUnit === masterUnit && ['piece', 'packet', 'bottle'].includes(saleUnit)) {
+      const cnt = item.product.packSize || (masterUnit === 'pack4' ? 4 : 12);
+      nextQty = Math.max(0.25, Math.round((curQty / cnt) * 10000) / 10000);
     }
 
     setSaleUnit(nextUnit);
@@ -334,16 +364,23 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
 
   // Quick weight / qty preset button clicked
   const applyPreset = (qty: number, unit: UnitType) => {
-    const rateVal = parseFloat(ratePerSaleUnitInput) || item.product.sellingPrice;
+    const currentRate = parseFloat(ratePerSaleUnitInput) || item.product.sellingPrice;
+    const isSameGroup =
+      unit === saleUnit ||
+      ((unit === 'kg' || unit === 'g') && (saleUnit === 'kg' || saleUnit === 'g')) ||
+      ((unit === 'litre' || unit === 'ml') && (saleUnit === 'litre' || saleUnit === 'ml'));
+    const nextRate = isSameGroup ? currentRate : getRateForSaleUnit(unit, currentRate);
+
     setSaleUnit(unit);
     setSaleQtyInput(String(qty));
+    setRatePerSaleUnitInput(String(nextRate));
     const eq = calculateStockEquivalent(qty, unit, item.product);
     setStockDeductInput(String(eq.stockQty));
     setConversionNote(eq.note);
-    setDirectTotalInput(String(computeTotalFromQtyAndRate(qty, unit, rateVal)));
+    setDirectTotalInput(String(computeTotalFromQtyAndRate(qty, unit, nextRate)));
   };
 
-  // Build quick buttons appropriate for this product (including Oil kg quick switch!)
+  // Build quick buttons appropriate for this product (including Oil kg quick switch & Dozen/Patti piece quick picks!)
   const quickButtons: { label: string; qty: number; unit: UnitType }[] = (() => {
     const nameLower = item.product.name.toLowerCase();
     const isOilOrLiquid =
@@ -373,6 +410,36 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
         { label: '1 kg', qty: 1, unit: 'kg' },
       ];
     }
+    if (masterUnit === 'dozen') {
+      return [
+        { label: '1 Pc', qty: 1, unit: 'piece' },
+        { label: '4 Pc', qty: 4, unit: 'piece' },
+        { label: '5 Pc', qty: 5, unit: 'piece' },
+        { label: '6 Pc', qty: 6, unit: 'piece' },
+        { label: '1 Dozen', qty: 1, unit: 'dozen' },
+        { label: '2 Dozen', qty: 2, unit: 'dozen' },
+      ];
+    }
+    if (masterUnit === 'patti') {
+      return [
+        { label: '1 Pkt', qty: 1, unit: 'packet' },
+        { label: '4 Pkt', qty: 4, unit: 'packet' },
+        { label: '6 Pkt', qty: 6, unit: 'packet' },
+        { label: '1 Patti', qty: 1, unit: 'patti' },
+        { label: '2 Patti', qty: 2, unit: 'patti' },
+        { label: '5 Patti', qty: 5, unit: 'patti' },
+      ];
+    }
+    if (masterUnit === 'pack4') {
+      return [
+        { label: '1 Pc', qty: 1, unit: 'piece' },
+        { label: '2 Pc', qty: 2, unit: 'piece' },
+        { label: '3 Pc', qty: 3, unit: 'piece' },
+        { label: '1 Pack (4)', qty: 1, unit: 'pack4' },
+        { label: '2 Pack', qty: 2, unit: 'pack4' },
+        { label: '5 Pack', qty: 5, unit: 'pack4' },
+      ];
+    }
     return [
       { label: `1 ${masterUnit}`, qty: 1, unit: masterUnit },
       { label: `2 ${masterUnit}`, qty: 2, unit: masterUnit },
@@ -398,12 +465,13 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
       return;
     }
 
-    if (parsedStockDeduct > item.product.stockQuantity) {
+    if (parsedStockDeduct > item.product.stockQuantity + 0.0005) {
       alert(
-        `Entered stock deduction (${parsedStockDeduct} ${masterUnit}) exceeds available stock (${item.product.stockQuantity} ${masterUnit}).`
+        `Entered stock deduction (${parsedStockDeduct} ${masterUnit}) exceeds available stock (${formatQuantityWithSubUnit(item.product.stockQuantity, masterUnit)}).`
       );
       return;
     }
+    const clampedStockDeduct = Math.min(parsedStockDeduct, item.product.stockQuantity);
 
     const parsedTotal = parseFloat(directTotalInput);
     const finalTotal =
@@ -413,7 +481,7 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
 
     // Derive unitPrice strictly per masterUnit so stockQty * unitPrice === finalTotal everywhere
     const effectiveMasterUnitPrice =
-      Math.round((finalTotal / parsedStockDeduct) * 100) / 100;
+      Math.round((finalTotal / clampedStockDeduct) * 100) / 100;
 
     const subLabel = formatReadableUnitLabel(parsedSaleQty, saleUnit);
     const isPriceChanged =
@@ -422,7 +490,7 @@ export const WeightPriceAdjustModal: React.FC<Props> = ({
 
     const updatedItem: CartItem = {
       ...item,
-      quantity: Math.round(parsedStockDeduct * 10000) / 10000,
+      quantity: Math.round(clampedStockDeduct * 10000) / 10000,
       unitPrice: effectiveMasterUnitPrice,
       total: Math.max(0, finalTotal),
       subUnitLabel: subLabel,
