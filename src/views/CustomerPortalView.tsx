@@ -35,6 +35,7 @@ import {
   Send,
   ShieldCheck,
   Smartphone,
+  Volume2,
   Wallet,
   X,
 } from 'lucide-react';
@@ -201,6 +202,9 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
   const handleRefreshLive = async () => {
     const sess = loadCustomerPortalSession();
     if (!sess) return;
+    unlockPaymentAudio();
+    const prevAdvance = portalData?.customer.advanceBalance || 0;
+    const prevUdhar = portalData?.customer.outstandingUdhar || 0;
     setIsRefreshing(true);
     try {
       const res = await authenticateAndLoadCustomerPortal(sess.username, sess.pin, {
@@ -208,6 +212,13 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
       });
       if (res.success) {
         setPortalData(res.data);
+        if (
+          portalData &&
+          (res.data.customer.advanceBalance > prevAdvance ||
+            res.data.customer.outstandingUdhar < prevUdhar)
+        ) {
+          playPaymentConfirmationSound('approved');
+        }
       }
     } finally {
       setIsRefreshing(false);
@@ -224,6 +235,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
 
   const handleOpenPayModal = (suggestedAmount?: number, forcedType?: 'advance' | 'udhar') => {
     if (!portalData) return;
+    unlockPaymentAudio();
     const defaultType =
       forcedType || (portalData.customer.outstandingUdhar > 0 ? 'udhar' : 'advance');
     const defaultAmt =
@@ -997,6 +1009,17 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                 ) : (
                   <>
                     <div className="rounded-3xl bg-gradient-to-br from-[#5f259f] via-[#3b1b7a] to-[#003820] text-white p-6 relative overflow-hidden shadow-lg">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          unlockPaymentAudio();
+                          playPaymentConfirmationSound('request_sent');
+                        }}
+                        title="Replay confirmation sound"
+                        className="absolute top-3 right-3 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
                       <div className="relative w-24 h-24 mx-auto flex items-center justify-center mb-3">
                         <span className="absolute inset-0 rounded-full bg-emerald-400/35 pay-pulse-ring" />
                         <span
@@ -1241,6 +1264,10 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                 {/* Direct UPI Intent App Link */}
                 <a
                   href={activeUpiUrl}
+                  onClick={() => {
+                    unlockPaymentAudio();
+                    playPaymentConfirmationSound('request_sent');
+                  }}
                   className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#003820] to-[#059669] hover:from-[#002816] hover:to-[#047857] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md"
                 >
                   <Smartphone className="w-4 h-4" />

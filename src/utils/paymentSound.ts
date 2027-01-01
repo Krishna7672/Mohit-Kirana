@@ -24,9 +24,17 @@ function getAudioContext(): AudioContext | null {
 export function unlockPaymentAudio(): void {
   try {
     const ctx = getAudioContext();
-    if (ctx && ctx.state === 'suspended') {
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
       void ctx.resume();
     }
+    // Play a 1-sample silent buffer synchronously inside the click gesture
+    // so mobile Safari/Chrome WebViews allow subsequent chimes after async awaits.
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
   } catch {
     // Ignore audio context restrictions
   }
@@ -37,7 +45,7 @@ function scheduleTone(
   freq: number,
   startOffsetSec: number,
   durationSec: number,
-  peakGain = 0.16,
+  peakGain = 0.34,
   wave: OscillatorType = 'sine'
 ): void {
   const startTime = ctx.currentTime + startOffsetSec;
@@ -69,17 +77,17 @@ export function playPaymentConfirmationSound(
     if (ctx) {
       const playNotes = () => {
         if (variant === 'request_sent') {
-          // Bright 3-note PhonePe-inspired upward chime (E5 -> G#5 -> B5 + warm E6 shimmer)
-          scheduleTone(ctx, 659.25, 0.0, 0.14, 0.15, 'sine');
-          scheduleTone(ctx, 830.61, 0.09, 0.16, 0.17, 'sine');
-          scheduleTone(ctx, 987.77, 0.18, 0.28, 0.19, 'sine');
-          scheduleTone(ctx, 1318.51, 0.19, 0.32, 0.08, 'triangle');
+          // Bright PhonePe-inspired upward chime (E5 -> G#5 -> B5 + warm E6 shimmer)
+          scheduleTone(ctx, 659.25, 0.0, 0.16, 0.32, 'sine');
+          scheduleTone(ctx, 830.61, 0.09, 0.18, 0.35, 'sine');
+          scheduleTone(ctx, 987.77, 0.18, 0.32, 0.38, 'sine');
+          scheduleTone(ctx, 1318.51, 0.19, 0.36, 0.16, 'triangle');
         } else {
           // Classic verified credit double-bell chime (C5 -> E5 -> G5 -> C6)
-          scheduleTone(ctx, 523.25, 0.0, 0.12, 0.13, 'sine');
-          scheduleTone(ctx, 659.25, 0.08, 0.14, 0.15, 'sine');
-          scheduleTone(ctx, 783.99, 0.16, 0.18, 0.16, 'sine');
-          scheduleTone(ctx, 1046.5, 0.24, 0.34, 0.18, 'sine');
+          scheduleTone(ctx, 523.25, 0.0, 0.14, 0.28, 'sine');
+          scheduleTone(ctx, 659.25, 0.08, 0.16, 0.32, 'sine');
+          scheduleTone(ctx, 783.99, 0.16, 0.2, 0.34, 'sine');
+          scheduleTone(ctx, 1046.5, 0.24, 0.36, 0.38, 'sine');
         }
       };
 
