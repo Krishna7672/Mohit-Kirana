@@ -1355,20 +1355,26 @@ export async function fetchCustomerPaymentRequests(
       return { success: false, requests: [], error: error.message };
     }
 
-    const mapped: CustomerPaymentRequest[] = (data || []).map((r: any) => ({
-      id: Number(r.id),
-      customerId: Number(r.customer_id),
-      customerName: String(r.customer_name || 'Customer'),
-      customerPhone: String(r.customer_phone || ''),
-      portalUsername: String(r.portal_username || ''),
-      requestType: r.request_type === 'udhar' ? 'udhar' : 'advance',
-      amount: Number(r.amount || 0),
-      utrRef: String(r.utr_ref || ''),
-      notes: r.notes ? String(r.notes) : '',
-      status: r.status === 'approved' ? 'approved' : r.status === 'rejected' ? 'rejected' : 'pending',
-      createdAt: String(r.created_at || ''),
-      reviewedAt: r.reviewed_at ? String(r.reviewed_at) : undefined,
-    }));
+    const mapped: CustomerPaymentRequest[] = (data || []).map((r: any) => {
+      const rawUtr = String(r.utr_ref || '');
+      const inferredMode: 'upi' | 'cash' =
+        r.payment_mode === 'cash' || rawUtr.toUpperCase().startsWith('CASH') ? 'cash' : 'upi';
+      return {
+        id: Number(r.id),
+        customerId: Number(r.customer_id),
+        customerName: String(r.customer_name || 'Customer'),
+        customerPhone: String(r.customer_phone || ''),
+        portalUsername: String(r.portal_username || ''),
+        requestType: r.request_type === 'udhar' ? 'udhar' : 'advance',
+        paymentMode: inferredMode,
+        amount: Number(r.amount || 0),
+        utrRef: rawUtr,
+        notes: r.notes ? String(r.notes) : '',
+        status: r.status === 'approved' ? 'approved' : r.status === 'rejected' ? 'rejected' : 'pending',
+        createdAt: String(r.created_at || ''),
+        reviewedAt: r.reviewed_at ? String(r.reviewed_at) : undefined,
+      };
+    });
 
     return { success: true, requests: mapped };
   } catch (err: unknown) {

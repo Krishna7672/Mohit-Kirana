@@ -105,6 +105,7 @@ export interface CustomerPaymentRequest {
   customerPhone: string;
   portalUsername: string;
   requestType: 'advance' | 'udhar';
+  paymentMode: 'upi' | 'cash';
   amount: number;
   utrRef: string;
   notes?: string;

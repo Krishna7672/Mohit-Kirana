@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS portal_login_attempts (
 );
 ALTER TABLE portal_login_attempts ENABLE ROW LEVEL SECURITY;
 
--- Customer Advance / Udhaar UPI Payment Requests (Pending Shop Owner Approval)
+-- Customer Advance / Udhaar Payment Requests (Pending Shop Owner Approval)
 CREATE TABLE IF NOT EXISTS customer_payment_requests (
   id BIGSERIAL PRIMARY KEY,
   customer_id BIGINT NOT NULL,
@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS customer_payment_requests (
   customer_phone TEXT,
   portal_username TEXT NOT NULL,
   request_type TEXT NOT NULL DEFAULT 'advance' CHECK (request_type IN ('advance', 'udhar')),
+  payment_mode TEXT NOT NULL DEFAULT 'upi' CHECK (payment_mode IN ('upi', 'cash')),
   amount NUMERIC NOT NULL CHECK (amount > 0),
   utr_ref TEXT NOT NULL,
   notes TEXT,
@@ -123,6 +124,7 @@ CREATE TABLE IF NOT EXISTS customer_payment_requests (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   reviewed_at TIMESTAMPTZ
 );
+ALTER TABLE customer_payment_requests ADD COLUMN IF NOT EXISTS payment_mode TEXT NOT NULL DEFAULT 'upi';
 ALTER TABLE customer_payment_requests ENABLE ROW LEVEL SECURITY;
 
 -- ====================================================================
@@ -330,6 +332,10 @@ BEGIN
       jsonb_build_object(
         'id', r.id,
         'requestType', r.request_type,
+        'paymentMode', COALESCE(
+          NULLIF(LOWER(r.payment_mode), ''),
+          CASE WHEN UPPER(COALESCE(r.utr_ref, '')) LIKE 'CASH%' THEN 'cash' ELSE 'upi' END
+        ),
         'amount', r.amount,
         'utrRef', r.utr_ref,
         'notes', COALESCE(r.notes, ''),
@@ -363,17 +369,21 @@ REVOKE ALL ON FUNCTION public.customer_portal_login(TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.customer_portal_login(TEXT, TEXT) TO anon, authenticated;
 
 -- ====================================================================
--- CUSTOMER PAYMENT REQUEST RPC (Advance / Udhaar UPI Submission)
+-- CUSTOMER PAYMENT REQUEST RPC (Advance / Udhaar UPI & Cash Submission)
 -- Only logs a 'pending' verification ticket. Customer account balance
 -- NEVER changes until the authenticated Shop Owner clicks Approve!
 -- ====================================================================
+DROP FUNCTION IF EXISTS public.submit_customer_payment_request(TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.submit_customer_payment_request(TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT, TEXT);
+
 CREATE OR REPLACE FUNCTION public.submit_customer_payment_request(
   p_username TEXT,
   p_pin TEXT,
   p_request_type TEXT,
   p_amount NUMERIC,
   p_utr TEXT,
-  p_notes TEXT DEFAULT ''
+  p_notes TEXT DEFAULT '',
+  p_payment_mode TEXT DEFAULT 'upi'
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -384,6 +394,7 @@ DECLARE
   v_user TEXT := LOWER(REGEXP_REPLACE(COALESCE(p_username, ''), '[^a-zA-Z0-9]', '', 'g'));
   v_pin  TEXT := REGEXP_REPLACE(COALESCE(p_pin, ''), '[^0-9]', '', 'g');
   v_type TEXT := CASE WHEN LOWER(COALESCE(p_request_type, '')) = 'udhar' THEN 'udhar' ELSE 'advance' END;
+  v_mode TEXT := CASE WHEN LOWER(COALESCE(p_payment_mode, '')) = 'cash' THEN 'cash' ELSE 'upi' END;
   v_utr  TEXT := REGEXP_REPLACE(TRIM(COALESCE(p_utr, '')), '[^a-zA-Z0-9\-_]', '', 'g');
   v_amt  NUMERIC := ROUND(COALESCE(p_amount, 0), 2);
   v_attempt RECORD;
@@ -398,7 +409,13 @@ BEGIN
     RETURN jsonb_build_object('submitted', FALSE, 'error', 'Enter a valid amount between ₹1 and ₹1,00,000.');
   END IF;
 
-  IF LENGTH(v_utr) < 6 THEN
+  IF v_mode = 'cash' THEN
+    IF LENGTH(v_utr) < 4 THEN
+      v_utr := 'CASH-' || TO_CHAR(NOW(), 'HH24MISS');
+    ELSIF UPPER(LEFT(v_utr, 4)) <> 'CASH' THEN
+      v_utr := 'CASH-' || LEFT(v_utr, 24);
+    END IF;
+  ELSIF LENGTH(v_utr) < 6 THEN
     RETURN jsonb_build_object('submitted', FALSE, 'error', 'Enter a valid UPI Ref / UTR number (at least 6 characters).');
   END IF;
 
@@ -424,7 +441,7 @@ BEGIN
 
   INSERT INTO customer_payment_requests (
     customer_id, customer_name, customer_phone, portal_username,
-    request_type, amount, utr_ref, notes, status
+    request_type, payment_mode, amount, utr_ref, notes, status
   )
   VALUES (
     v_cust.id,
@@ -432,6 +449,7 @@ BEGIN
     v_cust.phone,
     v_user,
     v_type,
+    v_mode,
     v_amt,
     v_utr,
     LEFT(TRIM(COALESCE(p_notes, '')), 180),
@@ -443,5 +461,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.submit_customer_payment_request(TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.submit_customer_payment_request(TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.submit_customer_payment_request(TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.submit_customer_payment_request(TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT, TEXT) TO anon, authenticated;

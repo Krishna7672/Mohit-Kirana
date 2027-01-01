@@ -175,6 +175,7 @@ export interface SafePortalUdharEntry {
 export interface SafePortalPaymentRequest {
   id: number;
   requestType: 'advance' | 'udhar';
+  paymentMode: 'upi' | 'cash';
   amount: number;
   utrRef: string;
   notes?: string;
@@ -480,7 +481,22 @@ export async function authenticateAndLoadCustomerPortal(
             const store = sanitizeStoreForPortal(rpcData.store as StoreSettings | undefined);
             const rawInvoices = (rpcData.invoices || []) as Invoice[];
             const rawLedger = (rpcData.ledger || []) as UdharEntry[];
-            const rawRequests = (rpcData.paymentRequests || []) as SafePortalPaymentRequest[];
+            const rawRequests = ((rpcData.paymentRequests || []) as any[]).map((r): SafePortalPaymentRequest => {
+              const utr = String(r.utrRef || '');
+              const mode: 'upi' | 'cash' =
+                r.paymentMode === 'cash' || utr.toUpperCase().startsWith('CASH') ? 'cash' : 'upi';
+              return {
+                id: Number(r.id),
+                requestType: r.requestType === 'udhar' ? 'udhar' : 'advance',
+                paymentMode: mode,
+                amount: Number(r.amount || 0),
+                utrRef: utr,
+                notes: r.notes ? String(r.notes) : undefined,
+                status: r.status === 'approved' ? 'approved' : r.status === 'rejected' ? 'rejected' : 'pending',
+                createdAt: String(r.createdAt || ''),
+                reviewedAt: r.reviewedAt ? String(r.reviewedAt) : undefined,
+              };
+            });
 
             const sortedInvoices = [...rawInvoices]
               .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
@@ -662,13 +678,14 @@ export async function authenticateAndLoadCustomerPortal(
 }
 
 /**
- * Submits a Customer Advance / Udhaar UPI Payment request for Shop Owner verification.
+ * Submits a Customer Advance / Udhaar Payment request (UPI or Cash) for Shop Owner verification.
  * NEVER updates customer account balances directly — balance updates ONLY after Shop Owner approval.
  */
 export async function submitCustomerPortalPaymentRequest(params: {
   requestType: 'advance' | 'udhar';
+  paymentMode?: 'upi' | 'cash';
   amount: number;
-  utrRef: string;
+  utrRef?: string;
   notes?: string;
 }): Promise<{ success: boolean; needsSqlSetup?: boolean; message: string }> {
   const sess = loadCustomerPortalSession();
@@ -676,13 +693,21 @@ export async function submitCustomerPortalPaymentRequest(params: {
     return { success: false, message: 'Session expired. Please sign in again.' };
   }
 
+  const paymentMode: 'upi' | 'cash' = params.paymentMode === 'cash' ? 'cash' : 'upi';
   const cleanAmt = Math.round((Number(params.amount) || 0) * 100) / 100;
-  const cleanUtr = params.utrRef.trim().replace(/[^a-zA-Z0-9\-_]/g, '');
+  let cleanUtr = (params.utrRef || '').trim().replace(/[^a-zA-Z0-9\-_]/g, '');
 
   if (cleanAmt <= 0 || cleanAmt > 100000) {
     return { success: false, message: 'Enter a valid amount between ₹1 and ₹1,00,000.' };
   }
-  if (cleanUtr.length < 6) {
+
+  if (paymentMode === 'cash') {
+    if (cleanUtr.length < 4) {
+      cleanUtr = `CASH-${Math.floor(100000 + Math.random() * 900000)}`;
+    } else if (!cleanUtr.toUpperCase().startsWith('CASH')) {
+      cleanUtr = `CASH-${cleanUtr.slice(0, 24)}`;
+    }
+  } else if (cleanUtr.length < 6) {
     return {
       success: false,
       message: 'Please enter the 12-digit UPI Ref / UTR number (minimum 6 characters).',
@@ -702,14 +727,31 @@ export async function submitCustomerPortalPaymentRequest(params: {
   }
 
   try {
-    const { data, error } = await client.rpc('submit_customer_payment_request', {
+    let { data, error } = await client.rpc('submit_customer_payment_request', {
       p_username: sess.username,
       p_pin: sess.pin,
       p_request_type: params.requestType,
       p_amount: cleanAmt,
       p_utr: cleanUtr,
       p_notes: (params.notes || '').trim(),
+      p_payment_mode: paymentMode,
     });
+
+    // Backward-compatible fallback if cloud still runs the 6-arg RPC signature
+    if (error && (error.code === 'PGRST202' || (error.message || '').toLowerCase().includes('p_payment_mode'))) {
+      const legacy = await client.rpc('submit_customer_payment_request', {
+        p_username: sess.username,
+        p_pin: sess.pin,
+        p_request_type: params.requestType,
+        p_amount: cleanAmt,
+        p_utr: cleanUtr,
+        p_notes: paymentMode === 'cash'
+          ? `[CASH] ${(params.notes || '').trim()}`.trim()
+          : (params.notes || '').trim(),
+      });
+      data = legacy.data;
+      error = legacy.error;
+    }
 
     if (error) {
       const msgLower = (error.message || '').toLowerCase();
@@ -726,7 +768,10 @@ export async function submitCustomerPortalPaymentRequest(params: {
     if (data && data.submitted) {
       return {
         success: true,
-        message: 'Payment submitted! It will reflect in your account only after Mohit Kirana approves it.',
+        message:
+          paymentMode === 'cash'
+            ? 'Cash payment request submitted! It will be added to your account only after Mohit Kirana verifies & approves the cash.'
+            : 'Payment submitted! It will reflect in your account only after Mohit Kirana approves it.',
       };
     }
 

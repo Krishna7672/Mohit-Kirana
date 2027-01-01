@@ -73,9 +73,10 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
   const [billFilter, setBillFilter] = useState<'all' | 'udhar' | 'paid' | 'refunded'>('all');
   const [selectedInvoice, setSelectedInvoice] = useState<SafePortalInvoice | null>(null);
 
-  // UPI / QR Udhaar & Advance Payment modal
+  // UPI / Cash Udhaar & Advance Payment modal
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
   const [payType, setPayType] = useState<'advance' | 'udhar'>('advance');
+  const [payMode, setPayMode] = useState<'upi' | 'cash'>('upi');
   const [payAmount, setPayAmount] = useState('');
   const [upiQrDataUrl, setUpiQrDataUrl] = useState<string>('');
   const [copiedUpi, setCopiedUpi] = useState(false);
@@ -223,6 +224,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
           ? portalData.customer.outstandingUdhar
           : 500;
     setPayType(defaultType);
+    setPayMode('upi');
     setPayAmount(String(defaultAmt));
     setUtrRef('');
     setPayNotes('');
@@ -238,6 +240,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
     try {
       const res = await submitCustomerPortalPaymentRequest({
         requestType: payType,
+        paymentMode: payMode,
         amount: numericAmt,
         utrRef,
         notes: payNotes,
@@ -265,12 +268,16 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
     if (!portalData) return;
     const amt = Math.max(1, Number(payAmount) || 0);
     const cleanUtr = utrRef.trim();
+    const cleanNote = payNotes.trim();
+    const modeLabel = payMode === 'cash' ? 'CASH (नकद)' : 'UPI / QR';
     const msg =
       `Namaste ${portalData.store.shopName}!\n` +
-      `Maine apna ${payType === 'advance' ? 'ADVANCE DEPOSIT' : 'UDHAR PAYMENT'} UPI se bheja hai:\n\n` +
+      `Maine apna ${payType === 'advance' ? 'ADVANCE DEPOSIT' : 'UDHAR PAYMENT'} (${modeLabel}) submit kiya hai:\n\n` +
       `Customer: ${portalData.customer.name} (${portalData.customer.username})\n` +
+      `Mode: ${modeLabel}\n` +
       `Amount: ${formatINR(amt)}\n` +
-      (cleanUtr ? `UPI Ref / UTR: ${cleanUtr}\n` : '') +
+      (payMode === 'upi' && cleanUtr ? `UPI Ref / UTR: ${cleanUtr}\n` : '') +
+      (cleanNote ? `Note: ${cleanNote}\n` : '') +
       `Date: ${formatDateTime(new Date().toISOString())}\n\n` +
       `Kripya approve karke mere account mein update kar dein. Dhanyawad!`;
 
@@ -555,27 +562,39 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                   </span>
                 </div>
                 <div className="space-y-1.5">
-                  {pendingRequests.map((req) => (
-                    <div
-                      key={req.id}
-                      className="bg-white/90 rounded-xl px-3 py-2 border border-sky-200/80 flex items-center justify-between text-xs"
-                    >
-                      <div>
-                        <span className="font-extrabold text-slate-800 capitalize">
-                          {req.requestType === 'advance' ? 'Advance Deposit' : 'Udhaar Payment'}
-                        </span>
-                        <span className="text-[11px] text-slate-500 ml-2 font-mono">
-                          UTR: {req.utrRef}
-                        </span>
+                  {pendingRequests.map((req) => {
+                    const isCash = req.paymentMode === 'cash' || req.utrRef.toUpperCase().startsWith('CASH');
+                    return (
+                      <div
+                        key={req.id}
+                        className="bg-white/90 rounded-xl px-3 py-2 border border-sky-200/80 flex items-center justify-between text-xs"
+                      >
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-extrabold text-slate-800 capitalize">
+                              {req.requestType === 'advance' ? 'Advance Deposit' : 'Udhaar Payment'}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-black uppercase ${
+                                isCash ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'
+                              }`}
+                            >
+                              {isCash ? '💵 Cash' : '📱 UPI'}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-500 font-mono">
+                            {isCash ? 'Cash Handover (Pending Counter Approval)' : `UTR: ${req.utrRef}`}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="font-black text-sky-800">{formatINR(req.amount)}</span>
+                          <span className="block text-[9.5px] font-bold text-amber-700">
+                            Awaiting Approval
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <span className="font-black text-sky-800">{formatINR(req.amount)}</span>
-                        <span className="block text-[9.5px] font-bold text-amber-700">
-                          Awaiting Approval
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -934,7 +953,9 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-black text-[#003820]">
-                  {payType === 'advance' ? 'Pay Advance Deposit (UPI / QR)' : 'Pay Udhaar via UPI / QR'}
+                  {payType === 'advance'
+                    ? `Pay Advance Deposit (${payMode === 'cash' ? 'Cash' : 'UPI / QR'})`
+                    : `Pay Udhaar (${payMode === 'cash' ? 'Cash' : 'UPI / QR'})`}
                 </h3>
                 <p className="text-xs text-slate-500">
                   Udhaar Due: <strong>{formatINR(customer.outstandingUdhar)}</strong> • Advance: <strong className="text-emerald-700">{formatINR(customer.advanceBalance || 0)}</strong>
@@ -1013,50 +1034,103 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
               </div>
             </div>
 
-            {/* Scannable Dynamic QR Code Box */}
-            <div className="bg-emerald-50/60 border-2 border-emerald-700/30 rounded-2xl p-3.5 flex flex-col items-center text-center">
-              <p className="text-xs font-extrabold text-[#003820] mb-2">
-                Scan with PhonePe / GPay / Paytm / BHIM
-              </p>
-              <div className="w-40 h-40 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-center">
-                {upiQrDataUrl ? (
-                  <img src={upiQrDataUrl} alt="Dynamic UPI Payment QR" className="w-full h-full object-contain" />
-                ) : (
-                  <img
-                    src={store.upiQrCode || '/upi-qr.png'}
-                    alt="Store UPI QR"
-                    className="w-full h-full object-contain"
-                  />
-                )}
-              </div>
-
-              <div className="mt-2.5 flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-emerald-200">
-                <span className="text-xs font-mono font-extrabold text-emerald-900">{store.upiId}</span>
+            {/* Payment Method Selector: UPI / QR vs Cash */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Payment Mode (भुगतान माध्यम)</label>
+              <div className="grid grid-cols-2 gap-2 text-xs font-extrabold">
                 <button
                   type="button"
-                  onClick={handleCopyUpiId}
-                  className="px-2 py-1 rounded-lg bg-emerald-700 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                  onClick={() => {
+                    setPayMode('upi');
+                    setRequestFeedback(null);
+                  }}
+                  className={`py-2.5 px-3 rounded-xl border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    payMode === 'upi'
+                      ? 'bg-indigo-50 border-indigo-500 text-indigo-900 shadow-2xs'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
                 >
-                  {copiedUpi ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  <span>{copiedUpi ? 'Copied' : 'Copy'}</span>
+                  <QrCode className="w-4 h-4" />
+                  <span>UPI / QR</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPayMode('cash');
+                    setRequestFeedback(null);
+                  }}
+                  className={`py-2.5 px-3 rounded-xl border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    payMode === 'cash'
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-2xs'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Wallet className="w-4 h-4" />
+                  <span>Cash (नकद)</span>
                 </button>
               </div>
             </div>
 
-            {/* Direct UPI Intent App Link */}
-            <a
-              href={activeUpiUrl}
-              className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#003820] to-[#059669] hover:from-[#002816] hover:to-[#047857] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md"
-            >
-              <Smartphone className="w-4 h-4" />
-              <span>Open UPI App &amp; Pay {formatINR(Math.max(1, Number(payAmount) || 0))}</span>
-            </a>
+            {/* Scannable Dynamic QR Code Box (UPI Mode) */}
+            {payMode === 'upi' ? (
+              <>
+                <div className="bg-emerald-50/60 border-2 border-emerald-700/30 rounded-2xl p-3.5 flex flex-col items-center text-center">
+                  <p className="text-xs font-extrabold text-[#003820] mb-2">
+                    Scan with PhonePe / GPay / Paytm / BHIM
+                  </p>
+                  <div className="w-40 h-40 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-center">
+                    {upiQrDataUrl ? (
+                      <img src={upiQrDataUrl} alt="Dynamic UPI Payment QR" className="w-full h-full object-contain" />
+                    ) : (
+                      <img
+                        src={store.upiQrCode || '/upi-qr.png'}
+                        alt="Store UPI QR"
+                        className="w-full h-full object-contain"
+                      />
+                    )}
+                  </div>
 
-            {/* Submit UTR for Shop Owner Verification */}
+                  <div className="mt-2.5 flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-emerald-200">
+                    <span className="text-xs font-mono font-extrabold text-emerald-900">{store.upiId}</span>
+                    <button
+                      type="button"
+                      onClick={handleCopyUpiId}
+                      className="px-2 py-1 rounded-lg bg-emerald-700 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      {copiedUpi ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedUpi ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Direct UPI Intent App Link */}
+                <a
+                  href={activeUpiUrl}
+                  className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#003820] to-[#059669] hover:from-[#002816] hover:to-[#047857] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md"
+                >
+                  <Smartphone className="w-4 h-4" />
+                  <span>Open UPI App &amp; Pay {formatINR(Math.max(1, Number(payAmount) || 0))}</span>
+                </a>
+              </>
+            ) : (
+              <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-3.5 text-xs space-y-1">
+                <p className="font-extrabold text-emerald-950 flex items-center gap-1.5">
+                  <Wallet className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>Cash Payment Handover (दुकान पर नकद जमा)</span>
+                </p>
+                <p className="text-[11px] text-emerald-800">
+                  Pay cash at <strong>{store.shopName}</strong> counter and submit below. Your account updates ONLY after the shop owner verifies the cash and clicks Approve.
+                </p>
+              </div>
+            )}
+
+            {/* Submit UTR / Cash Request for Shop Owner Verification */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
               <div>
                 <p className="text-xs font-extrabold text-slate-800">
-                  Submit Payment for Shop Owner Approval
+                  {payMode === 'cash'
+                    ? 'Submit Cash Entry for Shop Owner Approval'
+                    : 'Submit Payment for Shop Owner Approval'}
                 </p>
                 <p className="text-[10.5px] text-amber-800 font-semibold mt-0.5">
                   Note: Your account balance updates ONLY after {store.shopName} approves your payment.
@@ -1075,18 +1149,32 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                 </div>
               )}
 
-              <input
-                type="text"
-                value={utrRef}
-                onChange={(e) => setUtrRef(e.target.value)}
-                placeholder="Enter 12-digit UPI Ref / UTR No. *"
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-emerald-600"
-              />
+              {payMode === 'upi' ? (
+                <input
+                  type="text"
+                  value={utrRef}
+                  onChange={(e) => setUtrRef(e.target.value)}
+                  placeholder="Enter 12-digit UPI Ref / UTR No. *"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-emerald-600"
+                />
+              ) : (
+                <input
+                  type="text"
+                  value={utrRef}
+                  onChange={(e) => setUtrRef(e.target.value)}
+                  placeholder="Optional receipt / slip tag (leave blank for auto CASH tag)"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-emerald-600"
+                />
+              )}
               <input
                 type="text"
                 value={payNotes}
                 onChange={(e) => setPayNotes(e.target.value)}
-                placeholder="Optional note (e.g. Advance for monthly ration)"
+                placeholder={
+                  payMode === 'cash'
+                    ? 'Note (e.g. Cash given to Mohit bhai for advance)'
+                    : 'Optional note (e.g. Advance for monthly ration)'
+                }
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-emerald-600"
               />
               <div className="flex gap-2">
@@ -1097,7 +1185,13 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                   className="flex-1 py-2.5 px-3 rounded-xl bg-[#003820] hover:bg-[#064e3b] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{isSubmittingRequest ? 'Submitting...' : 'Submit for Approval'}</span>
+                  <span>
+                    {isSubmittingRequest
+                      ? 'Submitting...'
+                      : payMode === 'cash'
+                        ? 'Submit Cash for Approval'
+                        : 'Submit for Approval'}
+                  </span>
                 </button>
                 <button
                   type="button"

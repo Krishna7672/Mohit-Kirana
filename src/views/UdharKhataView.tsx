@@ -117,6 +117,8 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
         newAdvance = Math.round((oldAdvance + req.amount) * 100) / 100;
       }
 
+      const isCash = req.paymentMode === 'cash' || req.utrRef.toUpperCase().startsWith('CASH');
+
       await db.transaction('rw', [db.customers, db.udharLedger], async () => {
         await db.customers.update(targetCust.id!, {
           outstandingUdhar: newUdhar,
@@ -131,8 +133,8 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
           type: 'repayment',
           amount: req.amount,
           balanceAfter: newUdhar,
-          paymentMethod: 'upi',
-          notes: `[Approved ${req.requestType === 'advance' ? 'Advance' : 'Udhar UPI'}] UTR: ${req.utrRef}${req.notes ? ` (${req.notes})` : ''}`,
+          paymentMethod: isCash ? 'cash' : 'upi',
+          notes: `[Approved ${req.requestType === 'advance' ? 'Advance' : 'Udhar'} ${isCash ? 'Cash' : 'UPI'}] ${isCash ? 'Cash Handover' : `UTR: ${req.utrRef}`}${req.notes ? ` (${req.notes})` : ''}`,
           date: now,
         });
       });
@@ -288,10 +290,10 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
               onClick={loadPendingRequests}
               disabled={isLoadingRequests}
               className="px-4 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-full font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-              title="Check new customer UPI / Advance approvals"
+              title="Check new customer Cash / UPI / Advance approvals"
             >
               <span className={`material-symbols-outlined text-[16px] ${isLoadingRequests ? 'animate-spin' : ''}`}>sync</span>
-              <span>{pendingRequests.length > 0 ? `${pendingRequests.length} Pending Approvals` : 'Check UPI Requests'}</span>
+              <span>{pendingRequests.length > 0 ? `${pendingRequests.length} Pending Approvals` : 'Check Payment Requests'}</span>
             </button>
 
             <button
@@ -343,14 +345,16 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
                   Pending Customer Payment Approvals ({pendingRequests.length})
                 </h3>
                 <p className="text-[11px] text-amber-800">
-                  Check your UPI app / Bank SMS first. Customer accounts are NOT credited until you click Approve.
+                  Verify UPI / Bank SMS or Cash received at counter first. Customer accounts are NOT credited until you click Approve.
                 </p>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {pendingRequests.map((req) => (
+            {pendingRequests.map((req) => {
+              const isCash = req.paymentMode === 'cash' || req.utrRef.toUpperCase().startsWith('CASH');
+              return (
               <div
                 key={req.id}
                 className="bg-white rounded-xl p-3 border border-amber-200 flex flex-col justify-between gap-2.5 shadow-2xs"
@@ -368,9 +372,22 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
                       >
                         {req.requestType === 'advance' ? 'Advance Deposit' : 'Udhar Pay'}
                       </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase ${
+                          isCash
+                            ? 'bg-green-100 text-green-800 border border-green-300'
+                            : 'bg-indigo-100 text-indigo-800'
+                        }`}
+                      >
+                        {isCash ? '💵 Cash' : '📱 UPI'}
+                      </span>
                     </div>
                     <p className="text-[11px] text-slate-600 font-mono mt-0.5">
-                      UTR: <strong>{req.utrRef}</strong> • {formatDateTime(req.createdAt)}
+                      {isCash ? (
+                        <>Cash Handover (<strong>{req.utrRef}</strong>) • {formatDateTime(req.createdAt)}</>
+                      ) : (
+                        <>UTR: <strong>{req.utrRef}</strong> • {formatDateTime(req.createdAt)}</>
+                      )}
                     </p>
                     {req.notes && (
                       <p className="text-[11px] text-slate-500 italic mt-0.5">{req.notes}</p>
@@ -388,7 +405,11 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
                     onClick={() => handleApproveRequest(req)}
                     className="flex-1 py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
                   >
-                    {processingRequestId === req.id ? 'Processing...' : '✓ Approve & Credit'}
+                    {processingRequestId === req.id
+                      ? 'Processing...'
+                      : isCash
+                        ? '✓ Verify Cash & Approve'
+                        : '✓ Approve & Credit'}
                   </button>
                   <button
                     type="button"
@@ -400,7 +421,8 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
