@@ -67,17 +67,56 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
   const [repaymentReceiptInfo, setRepaymentReceiptInfo] = useState<UdharRepaymentReceiptInfo | null>(null);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
 
-  // Pending Customer Online UPI / Advance Approval Requests
+  // Pending Customer Online UPI / Cash Approval Requests
   const [pendingRequests, setPendingRequests] = useState<CustomerPaymentRequest[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(false);
   const [processingRequestId, setProcessingRequestId] = useState<number | null>(null);
+  const [requestStatus, setRequestStatus] = useState<{
+    type: 'info' | 'warning' | 'error';
+    title: string;
+    detail: string;
+    showSettingsBtn?: boolean;
+  } | null>(null);
 
-  const loadPendingRequests = useCallback(async () => {
+  const loadPendingRequests = useCallback(async (showEmptyNotice = false) => {
     setIsLoadingRequests(true);
     try {
       const res = await fetchCustomerPaymentRequests('pending');
       if (res.success) {
         setPendingRequests(res.requests);
+        if (res.requests.length > 0) {
+          setRequestStatus(null);
+        } else if (showEmptyNotice) {
+          setRequestStatus({
+            type: 'info',
+            title: 'No Pending Payment Requests Found',
+            detail:
+              'When a customer submits a Cash or UPI Advance / Udhaar request from their Customer Portal, it will appear right here for your approval.',
+          });
+        }
+      } else if (res.needsOwnerAuth) {
+        setRequestStatus({
+          type: 'warning',
+          title: 'Owner Cloud Sign-In Needed to Check Approvals',
+          detail:
+            res.error ||
+            'Open Settings → Cloud Owner Auth and sign in with your Supabase Owner Email & Password to load and approve customer advance requests.',
+          showSettingsBtn: true,
+        });
+      } else if (res.needsSqlSetup) {
+        setRequestStatus({
+          type: 'warning',
+          title: 'One-Time Supabase SQL Setup Required',
+          detail:
+            res.error ||
+            'Paste and run updated supabase_schema.sql in your Supabase SQL Editor so customer payment requests can sync here.',
+        });
+      } else if (res.error && (showEmptyNotice || res.error !== 'Device is offline.')) {
+        setRequestStatus({
+          type: 'error',
+          title: 'Could Not Load Payment Requests',
+          detail: res.error,
+        });
       }
     } finally {
       setIsLoadingRequests(false);
@@ -85,7 +124,7 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
   }, []);
 
   useEffect(() => {
-    loadPendingRequests();
+    loadPendingRequests(false);
   }, [loadPendingRequests]);
 
   const handleApproveRequest = async (req: CustomerPaymentRequest) => {
@@ -287,7 +326,7 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <button
-              onClick={loadPendingRequests}
+              onClick={() => loadPendingRequests(true)}
               disabled={isLoadingRequests}
               className="px-4 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-full font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
               title="Check new customer Cash / UPI / Advance approvals"
@@ -333,6 +372,41 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
           </div>
         </div>
       </div>
+
+      {/* 1.4 Payment Request Check Status / Auth / Setup Feedback */}
+      {requestStatus && (
+        <div
+          className={`rounded-2xl p-3.5 border text-xs flex items-start justify-between gap-3 shadow-xs ${
+            requestStatus.type === 'warning'
+              ? 'bg-amber-50 border-amber-300 text-amber-950'
+              : requestStatus.type === 'error'
+                ? 'bg-rose-50 border-rose-300 text-rose-900'
+                : 'bg-sky-50 border-sky-200 text-sky-950'
+          }`}
+        >
+          <div className="space-y-1">
+            <p className="font-black text-xs">{requestStatus.title}</p>
+            <p className="text-[11px] leading-relaxed opacity-90">{requestStatus.detail}</p>
+            {requestStatus.showSettingsBtn && setActiveTab && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                className="mt-1 inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-900 text-white text-[11px] font-bold hover:bg-amber-800 cursor-pointer"
+              >
+                Open Settings → Cloud Owner Auth
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setRequestStatus(null)}
+            className="p-1 rounded-lg hover:bg-black/5 shrink-0 cursor-pointer"
+            title="Dismiss"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* 1.5 Pending Online Customer Advance / Udhaar Payment Approvals */}
       {pendingRequests.length > 0 && (

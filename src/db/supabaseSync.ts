@@ -1327,13 +1327,19 @@ export function triggerBackgroundCloudSync(delayMs = 1200) {
  */
 export async function fetchCustomerPaymentRequests(
   statusFilter: 'pending' | 'all' = 'pending'
-): Promise<{ success: boolean; requests: CustomerPaymentRequest[]; error?: string }> {
+): Promise<{
+  success: boolean;
+  requests: CustomerPaymentRequest[];
+  needsSqlSetup?: boolean;
+  needsOwnerAuth?: boolean;
+  error?: string;
+}> {
   if (!isOnline()) {
-    return { success: false, requests: [], error: 'Device is offline.' };
+    return { success: false, requests: [], error: 'Device is offline. Connect to internet to check online requests.' };
   }
   const client = getSupabaseClient();
   if (!client) {
-    return { success: false, requests: [], error: 'Supabase not configured.' };
+    return { success: false, requests: [], error: 'Supabase not configured in Settings.' };
   }
 
   try {
@@ -1349,8 +1355,22 @@ export async function fetchCustomerPaymentRequests(
 
     const { data, error } = await query;
     if (error) {
-      if (error.code === '42P01') {
-        return { success: true, requests: [] };
+      const msgLower = (error.message || '').toLowerCase();
+      if (error.code === '42P01' || error.code === 'PGRST205' || msgLower.includes('does not exist')) {
+        return {
+          success: false,
+          requests: [],
+          needsSqlSetup: true,
+          error: 'Approval table not created yet. Paste & run updated supabase_schema.sql in Supabase SQL Editor.',
+        };
+      }
+      if (isRlsPermissionError(error)) {
+        return {
+          success: false,
+          requests: [],
+          needsOwnerAuth: true,
+          error: 'Cloud Owner Auth sign-in required. Go to Settings → Cloud Owner Auth and sign in with your Supabase Owner Email & Password.',
+        };
       }
       return { success: false, requests: [], error: error.message };
     }
