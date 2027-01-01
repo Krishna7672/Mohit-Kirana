@@ -695,19 +695,16 @@ export async function submitCustomerPortalPaymentRequest(params: {
 
   const paymentMode: 'upi' | 'cash' = params.paymentMode === 'cash' ? 'cash' : 'upi';
   const cleanAmt = Math.round((Number(params.amount) || 0) * 100) / 100;
-  let cleanUtr = (params.utrRef || '').trim().replace(/[^a-zA-Z0-9\-_]/g, '');
+  let cleanUtr =
+    paymentMode === 'cash'
+      ? `CASH-${Math.floor(100000 + Math.random() * 900000)}`
+      : (params.utrRef || '').trim().replace(/[^a-zA-Z0-9\-_]/g, '');
 
   if (cleanAmt <= 0 || cleanAmt > 100000) {
     return { success: false, message: 'Enter a valid amount between ₹1 and ₹1,00,000.' };
   }
 
-  if (paymentMode === 'cash') {
-    if (cleanUtr.length < 4) {
-      cleanUtr = `CASH-${Math.floor(100000 + Math.random() * 900000)}`;
-    } else if (!cleanUtr.toUpperCase().startsWith('CASH')) {
-      cleanUtr = `CASH-${cleanUtr.slice(0, 24)}`;
-    }
-  } else if (cleanUtr.length < 6) {
+  if (paymentMode === 'upi' && cleanUtr.length < 6) {
     return {
       success: false,
       message: 'Please enter the 12-digit UPI Ref / UTR number (minimum 6 characters).',

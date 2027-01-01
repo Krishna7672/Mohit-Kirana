@@ -84,6 +84,14 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
   const [payNotes, setPayNotes] = useState('');
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
   const [requestFeedback, setRequestFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [submittedAnim, setSubmittedAnim] = useState<{
+    stage: 'sending' | 'sent';
+    amount: number;
+    requestType: 'advance' | 'udhar';
+    paymentMode: 'upi' | 'cash';
+    refLabel: string;
+    sentAt: string;
+  } | null>(null);
 
   // Countdown ticker for brute-force lockout
   useEffect(() => {
@@ -229,27 +237,44 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
     setUtrRef('');
     setPayNotes('');
     setRequestFeedback(null);
+    setSubmittedAnim(null);
     setIsPayModalOpen(true);
   };
 
   const handleSubmitForApproval = async () => {
     if (!portalData) return;
     const numericAmt = Math.round((Number(payAmount) || 0) * 100) / 100;
+    const submittedType = payType;
+    const submittedMode = payMode;
+    const refLabel =
+      submittedMode === 'cash' ? 'Cash Counter Ticket (Auto)' : `UTR: ${utrRef.trim()}`;
     setRequestFeedback(null);
     setIsSubmittingRequest(true);
     try {
       const res = await submitCustomerPortalPaymentRequest({
-        requestType: payType,
-        paymentMode: payMode,
+        requestType: submittedType,
+        paymentMode: submittedMode,
         amount: numericAmt,
-        utrRef,
+        utrRef: submittedMode === 'cash' ? '' : utrRef,
         notes: payNotes,
       });
-      setRequestFeedback({ ok: res.success, text: res.message });
       if (res.success) {
+        setSubmittedAnim({
+          stage: 'sending',
+          amount: numericAmt,
+          requestType: submittedType,
+          paymentMode: submittedMode,
+          refLabel,
+          sentAt: new Date().toISOString(),
+        });
         setUtrRef('');
         setPayNotes('');
         await handleRefreshLive();
+        setTimeout(() => {
+          setSubmittedAnim((prev) => (prev ? { ...prev, stage: 'sent' } : null));
+        }, 550);
+      } else {
+        setRequestFeedback({ ok: false, text: res.message });
       }
     } finally {
       setIsSubmittingRequest(false);
@@ -532,7 +557,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
               </div>
             </div>
 
-            {/* Approved Advance Balance Card (Shown ONLY after Shop Owner approves!) */}
+            {/* Approved Advance Balance Card (Shown ONLY after Shop Owner approves! Read-Only) */}
             {hasAdvance && (
               <div className="rounded-3xl p-4 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-300 shadow-xs flex items-center justify-between gap-3">
                 <div>
@@ -543,11 +568,12 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                     {formatINR(customer.advanceBalance)}
                   </div>
                   <p className="text-[11px] text-emerald-700 mt-0.5">
-                    Verified by {store.shopName} • Ready to use on next purchase
+                    Verified by {store.shopName} • Read-Only (Cannot be edited by customer)
                   </p>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">
-                  Verified ✓
+                <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold inline-flex items-center gap-1">
+                  <Lock className="w-3 h-3" />
+                  <span>Verified ✓</span>
                 </span>
               </div>
             )}
@@ -950,6 +976,112 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
           }}
         >
           <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-3.5 max-h-[92vh] overflow-y-auto">
+            {submittedAnim ? (
+              <div className="py-4 text-center space-y-4">
+                {submittedAnim.stage === 'sending' ? (
+                  <div className="py-10 flex flex-col items-center justify-center space-y-4">
+                    <div className="relative w-24 h-24 flex items-center justify-center">
+                      <span className="absolute inset-0 rounded-full bg-[#5f259f]/25 pay-pulse-ring" />
+                      <span className="w-16 h-16 rounded-full bg-gradient-to-br from-[#5f259f] to-[#059669] flex items-center justify-center shadow-lg animate-spin">
+                        <RefreshCw className="w-7 h-7 text-white" />
+                      </span>
+                    </div>
+                    <p className="text-sm font-black text-[#003820]">
+                      Sending {formatINR(submittedAnim.amount)} Request...
+                    </p>
+                    <p className="text-xs text-slate-500">Connecting securely to {store.shopName}</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="rounded-3xl bg-gradient-to-br from-[#5f259f] via-[#3b1b7a] to-[#003820] text-white p-6 relative overflow-hidden shadow-lg">
+                      <div className="relative w-24 h-24 mx-auto flex items-center justify-center mb-3">
+                        <span className="absolute inset-0 rounded-full bg-emerald-400/35 pay-pulse-ring" />
+                        <span
+                          className="absolute inset-2 rounded-full bg-white/15 pay-pulse-ring"
+                          style={{ animationDelay: '0.45s' }}
+                        />
+                        <div className="relative w-16 h-16 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-xl border-2 border-white/80 pay-pop-circle">
+                          <svg
+                            viewBox="0 0 36 36"
+                            className="w-9 h-9"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M9 18.5 L15.5 25 L27.5 11.5" className="pay-draw-check" />
+                          </svg>
+                        </div>
+                      </div>
+
+                      <div className="pay-float-up space-y-1">
+                        <span className="inline-block px-3 py-0.5 rounded-full bg-white/15 text-[10px] font-black uppercase tracking-wider">
+                          {submittedAnim.paymentMode === 'cash'
+                            ? '💵 Cash Handover Submitted'
+                            : '📱 UPI Payment Submitted'}
+                        </span>
+                        <div className="text-3xl font-black tracking-tight pt-1">
+                          {formatINR(submittedAnim.amount)}
+                        </div>
+                        <p className="text-xs text-emerald-200 font-bold">
+                          {submittedAnim.requestType === 'advance'
+                            ? 'Advance Payment Request Sent!'
+                            : 'Udhaar Payment Request Sent!'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* 3-Step Verification Progress */}
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-left space-y-2.5 text-xs pay-float-up">
+                      <div className="flex items-center gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span className="font-bold text-slate-800">
+                          Sent to {store.shopName} ({formatDateTime(submittedAnim.sentAt)})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping absolute" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 relative" />
+                        </span>
+                        <span className="font-extrabold text-amber-800">
+                          Awaiting Shopkeeper Verification ({submittedAnim.refLabel})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <Lock className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span className="text-[11px] text-slate-500 font-semibold">
+                          Read-only lock: Account balance credits ONLY after {store.shopName} approves.
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubmittedAnim(null);
+                          setIsPayModalOpen(false);
+                        }}
+                        className="flex-1 py-3 px-4 rounded-2xl bg-[#003820] hover:bg-[#064e3b] text-white font-extrabold text-xs shadow-md cursor-pointer"
+                      >
+                        Done • Back to Portal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSendWhatsAppUtr}
+                        className="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                        <span>WhatsApp</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+            <>
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-black text-[#003820]">
@@ -1158,13 +1290,10 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-emerald-600"
                 />
               ) : (
-                <input
-                  type="text"
-                  value={utrRef}
-                  onChange={(e) => setUtrRef(e.target.value)}
-                  placeholder="Optional receipt / slip tag (leave blank for auto CASH tag)"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-emerald-600"
-                />
+                <div className="w-full px-3 py-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/70 text-[11px] font-bold text-emerald-900 flex items-center gap-2">
+                  <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <span>Read-only Counter Cash Ticket • Customer cannot edit Cash Advance</span>
+                </div>
               )}
               <input
                 type="text"
@@ -1203,6 +1332,8 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                 </button>
               </div>
             </div>
+            </>
+            )}
           </div>
         </div>
       )}

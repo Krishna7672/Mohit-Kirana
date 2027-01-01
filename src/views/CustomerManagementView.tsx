@@ -42,7 +42,8 @@ import {
   Printer,
   ShieldCheck,
   ArrowUpRight,
-  ShoppingBag
+  ShoppingBag,
+  Wallet
 } from 'lucide-react';
 
 interface Props {
@@ -97,6 +98,13 @@ export const CustomerManagementView: React.FC<Props> = ({
   // Update previous udhaar modal state
   const [isUdharAdjustModalOpen, setIsUdharAdjustModalOpen] = useState(false);
   const [udharAdjustCustomer, setUdharAdjustCustomer] = useState<Customer | null>(null);
+
+  // Shopkeeper Direct Add Advance Payment Modal (from Customer Detail page or card)
+  const [isAddAdvanceModalOpen, setIsAddAdvanceModalOpen] = useState(false);
+  const [advanceTargetCustomer, setAdvanceTargetCustomer] = useState<Customer | null>(null);
+  const [advanceInputAmount, setAdvanceInputAmount] = useState('');
+  const [advancePaymentMode, setAdvancePaymentMode] = useState<'cash' | 'upi'>('cash');
+  const [advanceNotes, setAdvanceNotes] = useState('');
 
   // Segment helpers
   const getCustomerSegment = (c: Customer) => {
@@ -330,6 +338,66 @@ export const CustomerManagementView: React.FC<Props> = ({
     setIsRepayReceiptModalOpen(true);
   };
 
+  // Shopkeeper Direct Add Advance Payment (from Customer Detail Page / Card)
+  const openAddPaymentModal = (cust: Customer) => {
+    setAdvanceTargetCustomer(cust);
+    setAdvanceInputAmount('');
+    setAdvancePaymentMode('cash');
+    setAdvanceNotes('');
+    setIsAddAdvanceModalOpen(true);
+  };
+
+  const handleSaveShopkeeperAdvance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!advanceTargetCustomer?.id) return;
+
+    const amount = Math.round((parseFloat(advanceInputAmount) || 0) * 100) / 100;
+    if (isNaN(amount) || amount <= 0) {
+      alert('Please enter a valid advance amount greater than ₹0.');
+      return;
+    }
+
+    const now = new Date().toISOString();
+    let updatedAdvance = 0;
+
+    await db.transaction('rw', [db.customers, db.udharLedger], async () => {
+      const fresh = await db.customers.get(advanceTargetCustomer.id!);
+      if (!fresh) return;
+      updatedAdvance = Math.round(((fresh.advanceBalance || 0) + amount) * 100) / 100;
+
+      await db.customers.update(fresh.id!, {
+        advanceBalance: updatedAdvance,
+        updatedAt: now,
+      });
+
+      await db.udharLedger.add({
+        customerId: fresh.id!,
+        customerName: fresh.name,
+        customerPhone: fresh.phone,
+        type: 'repayment',
+        amount,
+        balanceAfter: fresh.outstandingUdhar || 0,
+        paymentMethod: advancePaymentMode,
+        notes:
+          advanceNotes.trim() ||
+          `[Shopkeeper Advance ${advancePaymentMode.toUpperCase()}] Advance balance updated to ₹${updatedAdvance}`,
+        date: now,
+      });
+    });
+
+    const freshCust = await db.customers.get(advanceTargetCustomer.id);
+    if (selectedProfileCustomer?.id === advanceTargetCustomer.id && freshCust) {
+      setSelectedProfileCustomer(freshCust);
+    }
+
+    setIsAddAdvanceModalOpen(false);
+    setAdvanceTargetCustomer(null);
+    setAdvanceInputAmount('');
+    setAdvanceNotes('');
+    triggerBackgroundCloudSync(150);
+    alert(`✅ Added ${formatINR(amount)} Advance (${advancePaymentMode.toUpperCase()}) for ${advanceTargetCustomer.name}.\nTotal Approved Advance: ${formatINR(updatedAdvance)}`);
+  };
+
   const handleSendReminderWhatsApp = (c: Customer) => {
     const msg = buildUdharReminderMessage(c, settings);
     const url = getWhatsAppClickUrl(c.phone, msg);
@@ -520,6 +588,14 @@ export const CustomerManagementView: React.FC<Props> = ({
                     </button>
 
                     <button
+                      onClick={() => openAddPaymentModal(cust)}
+                      className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold rounded-full flex items-center gap-1 active:scale-95 transition-transform cursor-pointer shadow-2xs"
+                    >
+                      <Wallet className="w-3 h-3" />
+                      <span>+ Add Payment</span>
+                    </button>
+
+                    <button
                       onClick={() => onStartPosWithCustomer(cust.id!)}
                       className="px-3 py-1 bg-[#6cf8bb]/40 text-[#006c49] hover:bg-[#6cf8bb]/60 text-[11px] font-bold rounded-full flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
                     >
@@ -684,7 +760,16 @@ export const CustomerManagementView: React.FC<Props> = ({
 
             {/* Actions Toolbar for Selected Customer */}
             <div className="p-3 px-5 border-b border-slate-100 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-800">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  onClick={() => openAddPaymentModal(selectedProfileCustomer)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer"
+                  title="Add advance payment (Cash or UPI) directly for this customer"
+                >
+                  <Wallet className="w-3.5 h-3.5" />
+                  Add Payment (Advance)
+                </button>
+
                 <button
                   onClick={() => {
                     setUdharAdjustCustomer(selectedProfileCustomer);
@@ -1027,6 +1112,120 @@ export const CustomerManagementView: React.FC<Props> = ({
                   className="px-5 py-2 bg-kirana-700 text-white font-bold rounded-xl shadow-md"
                 >
                   {editingCustomer ? 'Update' : 'Save'} Customer
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Shopkeeper Direct Add Advance Payment Modal */}
+      {isAddAdvanceModalOpen && advanceTargetCustomer && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-700 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-700 pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
+                  <Wallet className="w-4 h-4 text-emerald-600" />
+                  Add Advance Payment (अग्रिम जमा)
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Customer: <strong>{advanceTargetCustomer.name}</strong> • Current Advance:{' '}
+                  <strong className="text-emerald-600">
+                    {formatINR(advanceTargetCustomer.advanceBalance || 0)}
+                  </strong>
+                </p>
+              </div>
+              <button
+                onClick={() => setIsAddAdvanceModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveShopkeeperAdvance} className="space-y-3">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300">
+                  Advance Amount Received (₹) *
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="1"
+                  required
+                  autoFocus
+                  placeholder="Enter amount (e.g. 500)"
+                  value={advanceInputAmount}
+                  onChange={(e) => setAdvanceInputAmount(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 font-bold"
+                />
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {[100, 500, 1000, 2000, 5000].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setAdvanceInputAmount(String(amt))}
+                      className="px-2.5 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold cursor-pointer"
+                    >
+                      +₹{amt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300">Payment Mode</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdvancePaymentMode('cash')}
+                    className={`py-2 rounded-xl font-bold border transition-all cursor-pointer ${
+                      advancePaymentMode === 'cash'
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    💵 Cash (नकद)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdvancePaymentMode('upi')}
+                    className={`py-2 rounded-xl font-bold border transition-all cursor-pointer ${
+                      advancePaymentMode === 'upi'
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    📱 UPI / Online
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300">Notes / Reference</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Monthly ration advance received at shop"
+                  value={advanceNotes}
+                  onChange={(e) => setAdvanceNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsAddAdvanceModalOpen(false)}
+                  className="px-4 py-2 text-slate-600 font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md cursor-pointer"
+                >
+                  Approve &amp; Add Advance
                 </button>
               </div>
             </form>
