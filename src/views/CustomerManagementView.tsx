@@ -21,6 +21,7 @@ import {
   getCustomerPortalPin,
   getCustomerPortalUrl,
 } from '../utils/customerPortal';
+import { playPaymentConfirmationSound, unlockPaymentAudio } from '../utils/paymentSound';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { RepaymentReceiptModal } from '../components/RepaymentReceiptModal';
 import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
@@ -280,6 +281,7 @@ export const CustomerManagementView: React.FC<Props> = ({
   const handleRecordRepayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProfileCustomer?.id) return;
+    unlockPaymentAudio();
 
     const amount = parseFloat(repaymentAmount);
     if (isNaN(amount) || amount <= 0) {
@@ -333,6 +335,7 @@ export const CustomerManagementView: React.FC<Props> = ({
     setRepaymentAmount('');
     setRepaymentNotes('');
     triggerBackgroundCloudSync();
+    playPaymentConfirmationSound('approved');
 
     setRepaymentReceiptInfo(paymentReceipt);
     setIsRepayReceiptModalOpen(true);
@@ -350,6 +353,7 @@ export const CustomerManagementView: React.FC<Props> = ({
   const handleSaveShopkeeperAdvance = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!advanceTargetCustomer?.id) return;
+    unlockPaymentAudio();
 
     const amount = Math.round((parseFloat(advanceInputAmount) || 0) * 100) / 100;
     if (isNaN(amount) || amount <= 0) {
@@ -395,6 +399,7 @@ export const CustomerManagementView: React.FC<Props> = ({
     setAdvanceInputAmount('');
     setAdvanceNotes('');
     triggerBackgroundCloudSync(150);
+    playPaymentConfirmationSound('approved');
     alert(`✅ Added ${formatINR(amount)} Advance (${advancePaymentMode.toUpperCase()}) for ${advanceTargetCustomer.name}.\nTotal Approved Advance: ${formatINR(updatedAdvance)}`);
   };
 

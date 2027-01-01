@@ -9,6 +9,7 @@ import {
 import type { Customer, UdharEntry, StoreSettings, CustomerPaymentRequest } from '../types';
 import { formatINR, formatDate, formatDateTime } from '../utils/formatters';
 import { buildUdharReminderMessage, getWhatsAppClickUrl, getSmsClickUrl, type UdharRepaymentReceiptInfo } from '../utils/notifications';
+import { playPaymentConfirmationSound, unlockPaymentAudio } from '../utils/paymentSound';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { RepaymentReceiptModal } from '../components/RepaymentReceiptModal';
 import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
@@ -129,6 +130,7 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
 
   const handleApproveRequest = async (req: CustomerPaymentRequest) => {
     if (processingRequestId) return;
+    unlockPaymentAudio();
     setProcessingRequestId(req.id);
     try {
       const now = new Date().toISOString();
@@ -185,6 +187,7 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
 
       setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
       triggerBackgroundCloudSync(150);
+      playPaymentConfirmationSound('approved');
       alert(
         `✅ Approved ${formatINR(req.amount)} for ${targetCust.name}!\nNew Udhaar: ${formatINR(newUdhar)} | Advance: ${formatINR(newAdvance)}`
       );
@@ -246,6 +249,7 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
   const handleConfirmRepayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!repayingCustomer?.id) return;
+    unlockPaymentAudio();
 
     const amt = parseFloat(repayAmount);
     if (isNaN(amt) || amt <= 0) {
@@ -297,6 +301,7 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
     setRepayNotes('');
     setRepayingCustomer(null);
     triggerBackgroundCloudSync();
+    playPaymentConfirmationSound('approved');
 
     setRepaymentReceiptInfo(paymentReceipt);
     setIsReceiptModalOpen(true);

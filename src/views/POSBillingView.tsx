@@ -21,6 +21,7 @@ import { WeightPriceAdjustModal } from '../components/WeightPriceAdjustModal';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
 import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
 import { safeStorage } from '../utils/storage';
+import { playPaymentConfirmationSound, unlockPaymentAudio } from '../utils/paymentSound';
 import {
   loadAllProductShortcuts,
   saveProductShortcut,
@@ -669,6 +670,8 @@ export const POSBillingView: React.FC<Props> = ({
 
     if (isProcessingCheckout) return null;
 
+    unlockPaymentAudio();
+
     try {
       setIsProcessingCheckout(true);
 
@@ -817,7 +820,8 @@ export const POSBillingView: React.FC<Props> = ({
         }
       });
 
-      // Trigger Confetti Celebration
+      // Trigger Confetti Celebration & Payment Confirmation Chime
+      playPaymentConfirmationSound('pos_paid');
       confetti({
         particleCount: 60,
         spread: 60,

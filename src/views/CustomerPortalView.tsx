@@ -14,6 +14,7 @@ import {
 } from '../utils/customerPortal';
 import { formatDate, formatDateTime, formatINR, formatQuantityWithSubUnit } from '../utils/formatters';
 import { getWhatsAppClickUrl } from '../utils/notifications';
+import { playPaymentConfirmationSound, unlockPaymentAudio } from '../utils/paymentSound';
 import {
   Check,
   CheckCircle2,
@@ -243,6 +244,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
 
   const handleSubmitForApproval = async () => {
     if (!portalData) return;
+    unlockPaymentAudio();
     const numericAmt = Math.round((Number(payAmount) || 0) * 100) / 100;
     const submittedType = payType;
     const submittedMode = payMode;
@@ -271,6 +273,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
         setPayNotes('');
         await handleRefreshLive();
         setTimeout(() => {
+          playPaymentConfirmationSound('request_sent');
           setSubmittedAnim((prev) => (prev ? { ...prev, stage: 'sent' } : null));
         }, 550);
       } else {
