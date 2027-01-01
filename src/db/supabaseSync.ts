@@ -9,7 +9,8 @@ import type {
   StockMovement,
   Supplier,
   Purchase,
-  StoreSettings
+  StoreSettings,
+  CustomerPaymentRequest
 } from '../types';
 
 export interface SupabaseConfig {
@@ -412,6 +413,7 @@ export async function syncBidirectional(): Promise<{
               name: cRow.name || cRow.data?.name || localMatch.name,
               phone: cloudPhone || localMatch.phone,
               outstandingUdhar: cloudUdhar,
+              advanceBalance: Number(cRow.data?.advanceBalance ?? localMatch.advanceBalance ?? 0),
               purchaseCount: Math.max(localMatch.purchaseCount || 0, Number(cRow.data?.purchaseCount ?? 0)),
               totalSpending: Math.max(localMatch.totalSpending || 0, Number(cRow.data?.totalSpending ?? 0)),
               lastPurchaseDate: cRow.data?.lastPurchaseDate || localMatch.lastPurchaseDate,
@@ -439,6 +441,7 @@ export async function syncBidirectional(): Promise<{
             name: cRow.name || cRow.data?.name || 'Customer',
             phone: cloudPhone,
             outstandingUdhar: cloudUdhar,
+            advanceBalance: Number(cRow.data?.advanceBalance ?? 0),
             purchaseCount: Number(cRow.data?.purchaseCount ?? 0),
             totalSpending: Number(cRow.data?.totalSpending ?? 0),
             registrationDate: cRow.data?.registrationDate || cRow.updated_at || new Date().toISOString(),
@@ -1079,6 +1082,7 @@ export function setupSupabaseRealtime(onRealtimeUpdate?: (tableName: string) => 
                 name: row.name || row.data?.name || existing?.name || 'Customer',
                 phone: phone || existing?.phone || '',
                 outstandingUdhar: cloudUdhar,
+                advanceBalance: Number(row.data?.advanceBalance ?? existing?.advanceBalance ?? 0),
                 updatedAt: row.updated_at || row.data?.updatedAt || new Date().toISOString(),
               });
 
@@ -1316,4 +1320,80 @@ export function triggerBackgroundCloudSync(delayMs = 1200) {
       console.warn('Background auto-sync failed:', err);
     });
   }, delayMs);
+}
+
+/**
+ * Owner-only helpers to review Customer Advance / Udhaar UPI Payment Requests
+ */
+export async function fetchCustomerPaymentRequests(
+  statusFilter: 'pending' | 'all' = 'pending'
+): Promise<{ success: boolean; requests: CustomerPaymentRequest[]; error?: string }> {
+  if (!isOnline()) {
+    return { success: false, requests: [], error: 'Device is offline.' };
+  }
+  const client = getSupabaseClient();
+  if (!client) {
+    return { success: false, requests: [], error: 'Supabase not configured.' };
+  }
+
+  try {
+    let query = client
+      .from('customer_payment_requests')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+    if (statusFilter === 'pending') {
+      query = query.eq('status', 'pending');
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      if (error.code === '42P01') {
+        return { success: true, requests: [] };
+      }
+      return { success: false, requests: [], error: error.message };
+    }
+
+    const mapped: CustomerPaymentRequest[] = (data || []).map((r: any) => ({
+      id: Number(r.id),
+      customerId: Number(r.customer_id),
+      customerName: String(r.customer_name || 'Customer'),
+      customerPhone: String(r.customer_phone || ''),
+      portalUsername: String(r.portal_username || ''),
+      requestType: r.request_type === 'udhar' ? 'udhar' : 'advance',
+      amount: Number(r.amount || 0),
+      utrRef: String(r.utr_ref || ''),
+      notes: r.notes ? String(r.notes) : '',
+      status: r.status === 'approved' ? 'approved' : r.status === 'rejected' ? 'rejected' : 'pending',
+      createdAt: String(r.created_at || ''),
+      reviewedAt: r.reviewed_at ? String(r.reviewed_at) : undefined,
+    }));
+
+    return { success: true, requests: mapped };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to load payment requests';
+    return { success: false, requests: [], error: msg };
+  }
+}
+
+export async function updateCustomerPaymentRequestStatus(
+  requestId: number,
+  status: 'approved' | 'rejected'
+): Promise<{ success: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Supabase not configured.' };
+  try {
+    const { error } = await client
+      .from('customer_payment_requests')
+      .update({
+        status,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq('id', requestId);
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Update failed' };
+  }
 }

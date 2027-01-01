@@ -8,6 +8,7 @@ import {
   getPortalLockoutRemainingSeconds,
   loadCustomerPortalSession,
   saveCustomerPortalSession,
+  submitCustomerPortalPaymentRequest,
   type CustomerPortalPayload,
   type SafePortalInvoice,
 } from '../utils/customerPortal';
@@ -16,6 +17,7 @@ import { getWhatsAppClickUrl } from '../utils/notifications';
 import {
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Eye,
   EyeOff,
@@ -29,6 +31,7 @@ import {
   Receipt,
   RefreshCw,
   Search,
+  Send,
   ShieldCheck,
   Smartphone,
   Wallet,
@@ -70,12 +73,16 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
   const [billFilter, setBillFilter] = useState<'all' | 'udhar' | 'paid' | 'refunded'>('all');
   const [selectedInvoice, setSelectedInvoice] = useState<SafePortalInvoice | null>(null);
 
-  // UPI / QR Udhaar Payment modal
+  // UPI / QR Udhaar & Advance Payment modal
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
+  const [payType, setPayType] = useState<'advance' | 'udhar'>('advance');
   const [payAmount, setPayAmount] = useState('');
   const [upiQrDataUrl, setUpiQrDataUrl] = useState<string>('');
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [utrRef, setUtrRef] = useState('');
+  const [payNotes, setPayNotes] = useState('');
+  const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
+  const [requestFeedback, setRequestFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Countdown ticker for brute-force lockout
   useEffect(() => {
@@ -205,17 +212,45 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
     setPin('');
   };
 
-  const handleOpenPayModal = (suggestedAmount?: number) => {
+  const handleOpenPayModal = (suggestedAmount?: number, forcedType?: 'advance' | 'udhar') => {
     if (!portalData) return;
+    const defaultType =
+      forcedType || (portalData.customer.outstandingUdhar > 0 ? 'udhar' : 'advance');
     const defaultAmt =
       suggestedAmount && suggestedAmount > 0
         ? suggestedAmount
-        : portalData.customer.outstandingUdhar > 0
+        : defaultType === 'udhar' && portalData.customer.outstandingUdhar > 0
           ? portalData.customer.outstandingUdhar
           : 500;
+    setPayType(defaultType);
     setPayAmount(String(defaultAmt));
     setUtrRef('');
+    setPayNotes('');
+    setRequestFeedback(null);
     setIsPayModalOpen(true);
+  };
+
+  const handleSubmitForApproval = async () => {
+    if (!portalData) return;
+    const numericAmt = Math.round((Number(payAmount) || 0) * 100) / 100;
+    setRequestFeedback(null);
+    setIsSubmittingRequest(true);
+    try {
+      const res = await submitCustomerPortalPaymentRequest({
+        requestType: payType,
+        amount: numericAmt,
+        utrRef,
+        notes: payNotes,
+      });
+      setRequestFeedback({ ok: res.success, text: res.message });
+      if (res.success) {
+        setUtrRef('');
+        setPayNotes('');
+        await handleRefreshLive();
+      }
+    } finally {
+      setIsSubmittingRequest(false);
+    }
   };
 
   const handleCopyUpiId = () => {
@@ -232,12 +267,12 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
     const cleanUtr = utrRef.trim();
     const msg =
       `Namaste ${portalData.store.shopName}!\n` +
-      `Maine apna Udhaar payment UPI se bheja hai:\n\n` +
+      `Maine apna ${payType === 'advance' ? 'ADVANCE DEPOSIT' : 'UDHAR PAYMENT'} UPI se bheja hai:\n\n` +
       `Customer: ${portalData.customer.name} (${portalData.customer.username})\n` +
-      `Paid Amount: ${formatINR(amt)}\n` +
+      `Amount: ${formatINR(amt)}\n` +
       (cleanUtr ? `UPI Ref / UTR: ${cleanUtr}\n` : '') +
       `Date: ${formatDateTime(new Date().toISOString())}\n\n` +
-      `Kripya verify karke mere Khata mein jama kar dein. Dhanyawad!`;
+      `Kripya approve karke mere account mein update kar dein. Dhanyawad!`;
 
     const shopPhone = portalData.store.phone || '';
     const url = getWhatsAppClickUrl(shopPhone, msg);
@@ -379,8 +414,10 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
     );
   }
 
-  const { store, customer, invoices, ledger } = portalData;
+  const { store, customer, invoices, ledger, paymentRequests = [] } = portalData;
   const hasUdhar = customer.outstandingUdhar > 0;
+  const hasAdvance = (customer.advanceBalance || 0) > 0;
+  const pendingRequests = paymentRequests.filter((r) => r.status === 'pending');
 
   // ============================================================================
   // VIEW 2: AUTHENTICATED CUSTOMER SELF-SERVICE PANEL
@@ -467,20 +504,81 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
               </div>
 
               <div className="mt-4 flex flex-wrap gap-2">
+                {hasUdhar && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenPayModal(customer.outstandingUdhar, 'udhar')}
+                    className="flex-1 min-w-[170px] py-3 px-4 rounded-2xl font-extrabold text-sm shadow-sm flex items-center justify-center gap-2 transition-transform active:scale-98 cursor-pointer bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    <span>Pay Udhaar (UPI / QR)</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => handleOpenPayModal(hasUdhar ? customer.outstandingUdhar : 500)}
-                  className={`flex-1 min-w-[200px] py-3 px-4 rounded-2xl font-extrabold text-sm shadow-sm flex items-center justify-center gap-2 transition-transform active:scale-98 cursor-pointer ${
-                    hasUdhar
-                      ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white'
-                      : 'bg-[#003820] hover:bg-[#064e3b] text-white'
-                  }`}
+                  onClick={() => handleOpenPayModal(500, 'advance')}
+                  className="flex-1 min-w-[170px] py-3 px-4 rounded-2xl font-extrabold text-sm shadow-sm flex items-center justify-center gap-2 transition-transform active:scale-98 cursor-pointer bg-[#003820] hover:bg-[#064e3b] text-white"
                 >
-                  <QrCode className="w-4 h-4" />
-                  <span>{hasUdhar ? 'Pay Udhaar Now (UPI / QR)' : 'Pay Advance via UPI / QR'}</span>
+                  <Wallet className="w-4 h-4" />
+                  <span>Pay Advance Deposit</span>
                 </button>
               </div>
             </div>
+
+            {/* Approved Advance Balance Card (Shown ONLY after Shop Owner approves!) */}
+            {hasAdvance && (
+              <div className="rounded-3xl p-4 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-300 shadow-xs flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800">
+                    Approved Advance Balance (अग्रिम जमा)
+                  </span>
+                  <div className="text-2xl font-black text-emerald-950 mt-0.5">
+                    {formatINR(customer.advanceBalance)}
+                  </div>
+                  <p className="text-[11px] text-emerald-700 mt-0.5">
+                    Verified by {store.shopName} • Ready to use on next purchase
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">
+                  Verified ✓
+                </span>
+              </div>
+            )}
+
+            {/* Unapproved / Pending Payment Verification Notice (Does NOT credit balance until approved!) */}
+            {pendingRequests.length > 0 && (
+              <div className="rounded-2xl p-3.5 bg-sky-50 border border-sky-200 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-sky-900">
+                  <Clock className="w-4 h-4 text-sky-600 shrink-0" />
+                  <span>
+                    Pending Verification ({pendingRequests.length}) — Not Added to Account Until Shop Owner Approves
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {pendingRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="bg-white/90 rounded-xl px-3 py-2 border border-sky-200/80 flex items-center justify-between text-xs"
+                    >
+                      <div>
+                        <span className="font-extrabold text-slate-800 capitalize">
+                          {req.requestType === 'advance' ? 'Advance Deposit' : 'Udhaar Payment'}
+                        </span>
+                        <span className="text-[11px] text-slate-500 ml-2 font-mono">
+                          UTR: {req.utrRef}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-black text-sky-800">{formatINR(req.amount)}</span>
+                        <span className="block text-[9.5px] font-bold text-amber-700">
+                          Awaiting Approval
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Summary KPI Cards */}
             <div className="grid grid-cols-3 gap-2.5">
@@ -832,12 +930,14 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
             if (e.target === e.currentTarget) setIsPayModalOpen(false);
           }}
         >
-          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto">
+          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-3.5 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-black text-[#003820]">Pay Udhaar via UPI / QR</h3>
+                <h3 className="text-base font-black text-[#003820]">
+                  {payType === 'advance' ? 'Pay Advance Deposit (UPI / QR)' : 'Pay Udhaar via UPI / QR'}
+                </h3>
                 <p className="text-xs text-slate-500">
-                  Total Pending: <strong>{formatINR(customer.outstandingUdhar)}</strong>
+                  Udhaar Due: <strong>{formatINR(customer.outstandingUdhar)}</strong> • Advance: <strong className="text-emerald-700">{formatINR(customer.advanceBalance || 0)}</strong>
                 </p>
               </div>
               <button
@@ -846,6 +946,38 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                 className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
               >
                 <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Type Selector: Pay Advance vs Pay Udhaar */}
+            <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-extrabold">
+              <button
+                type="button"
+                onClick={() => {
+                  setPayType('advance');
+                  if (!payAmount || Number(payAmount) <= 0) setPayAmount('500');
+                }}
+                className={`py-2 rounded-lg transition-all cursor-pointer ${
+                  payType === 'advance'
+                    ? 'bg-[#003820] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                💰 Pay Advance
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPayType('udhar');
+                  if (customer.outstandingUdhar > 0) setPayAmount(String(customer.outstandingUdhar));
+                }}
+                className={`py-2 rounded-lg transition-all cursor-pointer ${
+                  payType === 'udhar'
+                    ? 'bg-amber-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                📒 Pay Udhaar
               </button>
             </div>
 
@@ -859,7 +991,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-black text-lg text-[#003820] outline-none focus:border-emerald-600"
               />
               <div className="flex flex-wrap gap-1.5 mt-2">
-                {customer.outstandingUdhar > 0 && (
+                {payType === 'udhar' && customer.outstandingUdhar > 0 && (
                   <button
                     type="button"
                     onClick={() => setPayAmount(String(customer.outstandingUdhar))}
@@ -868,7 +1000,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                     Full {formatINR(customer.outstandingUdhar)}
                   </button>
                 )}
-                {[1000, 500, 200].map((amt) => (
+                {[500, 1000, 2000, 5000].map((amt) => (
                   <button
                     key={amt}
                     type="button"
@@ -882,11 +1014,11 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
             </div>
 
             {/* Scannable Dynamic QR Code Box */}
-            <div className="bg-emerald-50/60 border-2 border-emerald-700/30 rounded-2xl p-4 flex flex-col items-center text-center">
+            <div className="bg-emerald-50/60 border-2 border-emerald-700/30 rounded-2xl p-3.5 flex flex-col items-center text-center">
               <p className="text-xs font-extrabold text-[#003820] mb-2">
                 Scan with PhonePe / GPay / Paytm / BHIM
               </p>
-              <div className="w-44 h-44 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-center">
+              <div className="w-40 h-40 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-center">
                 {upiQrDataUrl ? (
                   <img src={upiQrDataUrl} alt="Dynamic UPI Payment QR" className="w-full h-full object-contain" />
                 ) : (
@@ -898,7 +1030,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
                 )}
               </div>
 
-              <div className="mt-3 flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-emerald-200">
+              <div className="mt-2.5 flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-emerald-200">
                 <span className="text-xs font-mono font-extrabold text-emerald-900">{store.upiId}</span>
                 <button
                   type="button"
@@ -920,26 +1052,60 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
               <span>Open UPI App &amp; Pay {formatINR(Math.max(1, Number(payAmount) || 0))}</span>
             </a>
 
-            {/* WhatsApp Confirmation with UTR */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
-              <p className="text-[11px] font-extrabold text-slate-700">
-                Payment karne ke baad WhatsApp par confirm bhejein:
-              </p>
+            {/* Submit UTR for Shop Owner Verification */}
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+              <div>
+                <p className="text-xs font-extrabold text-slate-800">
+                  Submit Payment for Shop Owner Approval
+                </p>
+                <p className="text-[10.5px] text-amber-800 font-semibold mt-0.5">
+                  Note: Your account balance updates ONLY after {store.shopName} approves your payment.
+                </p>
+              </div>
+
+              {requestFeedback && (
+                <div
+                  className={`p-2.5 rounded-xl text-[11px] font-bold border ${
+                    requestFeedback.ok
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}
+                >
+                  {requestFeedback.text}
+                </div>
+              )}
+
+              <input
+                type="text"
+                value={utrRef}
+                onChange={(e) => setUtrRef(e.target.value)}
+                placeholder="Enter 12-digit UPI Ref / UTR No. *"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-emerald-600"
+              />
+              <input
+                type="text"
+                value={payNotes}
+                onChange={(e) => setPayNotes(e.target.value)}
+                placeholder="Optional note (e.g. Advance for monthly ration)"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-emerald-600"
+              />
               <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={utrRef}
-                  onChange={(e) => setUtrRef(e.target.value)}
-                  placeholder="Optional 12-digit UTR No."
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-emerald-600"
-                />
+                <button
+                  type="button"
+                  onClick={handleSubmitForApproval}
+                  disabled={isSubmittingRequest}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-[#003820] hover:bg-[#064e3b] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{isSubmittingRequest ? 'Submitting...' : 'Submit for Approval'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleSendWhatsAppUtr}
-                  className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Send WhatsApp</span>
+                  <span>WhatsApp</span>
                 </button>
               </div>
             </div>

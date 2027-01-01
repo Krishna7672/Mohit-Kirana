@@ -118,6 +118,7 @@ export const POSBillingView: React.FC<Props> = ({
 
   // Payment details
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [useAdvanceBalance, setUseAdvanceBalance] = useState(false);
   const [cashTendered, setCashTendered] = useState<string>('');
   const [splitPaidAmount, setSplitPaidAmount] = useState<string>('');
   const [notes, setNotes] = useState('');
@@ -140,6 +141,7 @@ export const POSBillingView: React.FC<Props> = ({
 
   // Load previous bill when customer changes
   useEffect(() => {
+    setUseAdvanceBalance(false);
     if (selectedCustomer?.id) {
       db.invoices
         .where('customerId')
@@ -613,28 +615,44 @@ export const POSBillingView: React.FC<Props> = ({
 
   const estimatedProfit = Math.max(0, grandTotal - totalCost);
 
+  const availableAdvance = useMemo(() => {
+    return Math.max(0, Math.round((selectedCustomer?.advanceBalance || 0) * 100) / 100);
+  }, [selectedCustomer]);
+
+  const advanceUsed = useMemo(() => {
+    if (!selectedCustomer || !useAdvanceBalance || availableAdvance <= 0 || grandTotal <= 0) {
+      return 0;
+    }
+    return Math.round(Math.min(availableAdvance, grandTotal) * 100) / 100;
+  }, [selectedCustomer, useAdvanceBalance, availableAdvance, grandTotal]);
+
+  const netAfterAdvance = Math.max(0, Math.round((grandTotal - advanceUsed) * 100) / 100);
+
   // Payment Breakdown
   const { paidAmount, udharAmount } = useMemo(() => {
     if (paymentMethod === 'udhar') {
-      return { paidAmount: 0, udharAmount: grandTotal };
+      return {
+        paidAmount: advanceUsed,
+        udharAmount: netAfterAdvance,
+      };
     }
     if (paymentMethod === 'split') {
       const splitPaid = parseFloat(splitPaidAmount) || 0;
-      const safePaid = Math.max(0, Math.min(splitPaid, grandTotal));
+      const safePaid = Math.max(0, Math.min(splitPaid, netAfterAdvance));
       return {
-        paidAmount: Math.round(safePaid * 100) / 100,
-        udharAmount: Math.max(0, Math.round((grandTotal - safePaid) * 100) / 100),
+        paidAmount: Math.round((advanceUsed + safePaid) * 100) / 100,
+        udharAmount: Math.max(0, Math.round((netAfterAdvance - safePaid) * 100) / 100),
       };
     }
     return { paidAmount: grandTotal, udharAmount: 0 };
-  }, [paymentMethod, grandTotal, splitPaidAmount]);
+  }, [paymentMethod, grandTotal, splitPaidAmount, advanceUsed, netAfterAdvance]);
 
   // Cash change calculation
   const changeDue = useMemo(() => {
     if (paymentMethod !== 'cash') return 0;
     const tendered = parseFloat(cashTendered) || 0;
-    return Math.max(0, tendered - grandTotal);
-  }, [paymentMethod, cashTendered, grandTotal]);
+    return Math.max(0, tendered - netAfterAdvance);
+  }, [paymentMethod, cashTendered, netAfterAdvance]);
 
   // COMPLETE CHECKOUT TRANSACTION
   const handleCheckout = async (): Promise<Invoice | null> => {
@@ -691,6 +709,9 @@ export const POSBillingView: React.FC<Props> = ({
           freshCust = await db.customers.get(selectedCustomer.id);
           prevUdhar = freshCust ? (freshCust.outstandingUdhar || 0) : (selectedCustomer.outstandingUdhar || 0);
         }
+        const safeAdvanceUsed = freshCust
+          ? Math.round(Math.min(Math.max(0, freshCust.advanceBalance || 0), advanceUsed) * 100) / 100
+          : 0;
         const totalOutstandingUdhar = prevUdhar + udharAmount;
 
         const invoiceData: Omit<Invoice, 'id'> = {
@@ -721,6 +742,7 @@ export const POSBillingView: React.FC<Props> = ({
           paymentMethod,
           paidAmount,
           udharAmount,
+          advanceUsed: safeAdvanceUsed > 0 ? safeAdvanceUsed : undefined,
           previousUdhar: prevUdhar,
           totalOutstandingUdhar,
           status: 'completed',
@@ -755,19 +777,24 @@ export const POSBillingView: React.FC<Props> = ({
           }
         }
 
-        // 3. Update Customer History & Udhar
+        // 3. Update Customer History, Udhar & Approved Advance Balance
         if (selectedCustomer?.id) {
           const freshCust = await db.customers.get(selectedCustomer.id);
           if (freshCust) {
             const newCount = freshCust.purchaseCount + 1;
             const newTotalSpend = Math.round((freshCust.totalSpending + grandTotal) * 100) / 100;
             const newUdhar = Math.round((freshCust.outstandingUdhar + udharAmount) * 100) / 100;
+            const newAdvance = Math.max(
+              0,
+              Math.round(((freshCust.advanceBalance || 0) - safeAdvanceUsed) * 100) / 100
+            );
 
             await db.customers.update(freshCust.id!, {
               purchaseCount: newCount,
               totalSpending: newTotalSpend,
               lastPurchaseDate: now,
               outstandingUdhar: newUdhar,
+              advanceBalance: newAdvance,
               updatedAt: now,
             });
 
@@ -805,6 +832,7 @@ export const POSBillingView: React.FC<Props> = ({
       setNotes('');
       setWalkInName('');
       setPaymentMethod('cash');
+      setUseAdvanceBalance(false);
 
       setNotification({
         type: 'success',
@@ -860,6 +888,11 @@ export const POSBillingView: React.FC<Props> = ({
                 {selectedCustomer && selectedCustomer.outstandingUdhar > 0 && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#ffdad6] text-[#ba1a1a]">
                     Udhar: {formatINR(selectedCustomer.outstandingUdhar)}
+                  </span>
+                )}
+                {selectedCustomer && (selectedCustomer.advanceBalance || 0) > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    Advance: {formatINR(selectedCustomer.advanceBalance || 0)}
                   </span>
                 )}
               </div>
@@ -1683,6 +1716,40 @@ export const POSBillingView: React.FC<Props> = ({
 
             {/* Payment Method Selector */}
             <div className="p-4 border-t border-slate-200 dark:border-slate-700 space-y-3">
+              {selectedCustomer && availableAdvance > 0 && grandTotal > 0 && (
+                <label
+                  className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border cursor-pointer transition-all text-xs ${
+                    useAdvanceBalance
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700'
+                      : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={useAdvanceBalance}
+                      onChange={(e) => setUseAdvanceBalance(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600 rounded"
+                    />
+                    <div className="min-w-0">
+                      <span className="font-extrabold text-emerald-800 dark:text-emerald-300 block">
+                        Use Approved Advance ({formatINR(availableAdvance)})
+                      </span>
+                      {useAdvanceBalance && advanceUsed > 0 && (
+                        <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                          −{formatINR(advanceUsed)} adjusted • Net Payable: {formatINR(netAfterAdvance)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {useAdvanceBalance && advanceUsed > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black shrink-0">
+                      −{formatINR(advanceUsed)}
+                    </span>
+                  )}
+                </label>
+              )}
+
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
                 Payment Method
               </span>
@@ -1721,7 +1788,7 @@ export const POSBillingView: React.FC<Props> = ({
                     <span className="text-slate-600 dark:text-slate-400 font-medium">Cash Given:</span>
                     <input
                       type="number"
-                      placeholder={grandTotal.toString()}
+                      placeholder={netAfterAdvance.toString()}
                       value={cashTendered}
                       onChange={(e) => setCashTendered(e.target.value)}
                       className="w-24 px-2 py-1 text-right border border-slate-300 dark:border-slate-600 rounded bg-white dark:bg-slate-800 font-bold"
@@ -1742,7 +1809,7 @@ export const POSBillingView: React.FC<Props> = ({
                     ))}
                     <button
                       type="button"
-                      onClick={() => setCashTendered(grandTotal.toString())}
+                      onClick={() => setCashTendered(netAfterAdvance.toString())}
                       className="px-2 py-0.5 rounded bg-kirana-100 dark:bg-kirana-950 text-[10px] font-bold text-kirana-800 dark:text-kirana-300"
                     >
                       Exact
@@ -1793,7 +1860,7 @@ export const POSBillingView: React.FC<Props> = ({
                     <div className="mt-2 text-center space-y-0.5">
                       <span className="text-[11px] text-slate-500 block font-medium">Exact Amount to Pay:</span>
                       <span className="text-xl font-black text-slate-900 dark:text-white">
-                        {formatINR(grandTotal)}
+                        {formatINR(netAfterAdvance)}
                       </span>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                         UPI ID: {settings.upiId || 'mohitkirana7600@ybl'}
@@ -1857,11 +1924,11 @@ export const POSBillingView: React.FC<Props> = ({
                     </div>
                     <div className="flex justify-between text-[11px] text-red-700 dark:text-red-400 font-bold">
                       <span>This Bill Udhar (+ नया उधार):</span>
-                      <span>+{formatINR(grandTotal)}</span>
+                      <span>+{formatINR(udharAmount)}</span>
                     </div>
                     <div className="flex justify-between text-xs font-black text-red-950 dark:text-red-100 pt-1 border-t border-dashed border-red-300 dark:border-red-700">
                       <span>Total Net Udhar (कुल नया बकाया):</span>
-                      <span>{formatINR((selectedCustomer?.outstandingUdhar || 0) + grandTotal)}</span>
+                      <span>{formatINR((selectedCustomer?.outstandingUdhar || 0) + udharAmount)}</span>
                     </div>
                   </div>
                 </div>

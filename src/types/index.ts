@@ -35,6 +35,7 @@ export interface Customer {
   totalSpending: number;
   lastPurchaseDate?: string;
   outstandingUdhar: number;
+  advanceBalance?: number;
   communicationConsent: boolean;
   notes?: string;
   updatedAt: string;
@@ -71,6 +72,7 @@ export interface Invoice {
   paymentMethod: PaymentMethod;
   paidAmount: number;
   udharAmount: number;
+  advanceUsed?: number;
   previousUdhar?: number;
   totalOutstandingUdhar?: number;
   status: 'completed' | 'refunded' | 'cancelled';
@@ -94,6 +96,21 @@ export interface UdharEntry {
   paymentMethod?: 'cash' | 'upi';
   notes?: string;
   date: string;
+}
+
+export interface CustomerPaymentRequest {
+  id: number;
+  customerId: number;
+  customerName: string;
+  customerPhone: string;
+  portalUsername: string;
+  requestType: 'advance' | 'udhar';
+  amount: number;
+  utrRef: string;
+  notes?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  reviewedAt?: string;
 }
 
 export interface StockMovement {

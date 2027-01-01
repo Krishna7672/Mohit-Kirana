@@ -1,8 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { triggerBackgroundCloudSync } from '../db/supabaseSync';
-import type { Customer, UdharEntry, StoreSettings } from '../types';
+import {
+  triggerBackgroundCloudSync,
+  fetchCustomerPaymentRequests,
+  updateCustomerPaymentRequestStatus,
+} from '../db/supabaseSync';
+import type { Customer, UdharEntry, StoreSettings, CustomerPaymentRequest } from '../types';
 import { formatINR, formatDate, formatDateTime } from '../utils/formatters';
 import { buildUdharReminderMessage, getWhatsAppClickUrl, getSmsClickUrl, type UdharRepaymentReceiptInfo } from '../utils/notifications';
 import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal';
@@ -62,6 +66,109 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
   // Repayment Receipt Share Modal
   const [repaymentReceiptInfo, setRepaymentReceiptInfo] = useState<UdharRepaymentReceiptInfo | null>(null);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+
+  // Pending Customer Online UPI / Advance Approval Requests
+  const [pendingRequests, setPendingRequests] = useState<CustomerPaymentRequest[]>([]);
+  const [isLoadingRequests, setIsLoadingRequests] = useState(false);
+  const [processingRequestId, setProcessingRequestId] = useState<number | null>(null);
+
+  const loadPendingRequests = useCallback(async () => {
+    setIsLoadingRequests(true);
+    try {
+      const res = await fetchCustomerPaymentRequests('pending');
+      if (res.success) {
+        setPendingRequests(res.requests);
+      }
+    } finally {
+      setIsLoadingRequests(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPendingRequests();
+  }, [loadPendingRequests]);
+
+  const handleApproveRequest = async (req: CustomerPaymentRequest) => {
+    if (processingRequestId) return;
+    setProcessingRequestId(req.id);
+    try {
+      const now = new Date().toISOString();
+      const targetCust =
+        (req.customerId ? await db.customers.get(req.customerId) : undefined) ||
+        (req.customerPhone ? await db.customers.where('phone').equals(req.customerPhone).first() : undefined);
+
+      if (!targetCust || !targetCust.id) {
+        alert(`Customer record not found locally for ${req.customerName}. Run Two-Way Cloud Sync first!`);
+        return;
+      }
+
+      const oldUdhar = targetCust.outstandingUdhar || 0;
+      const oldAdvance = targetCust.advanceBalance || 0;
+      let newUdhar = oldUdhar;
+      let newAdvance = oldAdvance;
+
+      if (req.requestType === 'udhar' && oldUdhar > 0) {
+        const appliedToUdhar = Math.min(oldUdhar, req.amount);
+        const overflowToAdvance = Math.max(0, Math.round((req.amount - appliedToUdhar) * 100) / 100);
+        newUdhar = Math.max(0, Math.round((oldUdhar - appliedToUdhar) * 100) / 100);
+        newAdvance = Math.round((oldAdvance + overflowToAdvance) * 100) / 100;
+      } else {
+        // Explicit Advance Deposit (or customer has ₹0 Udhar)
+        newAdvance = Math.round((oldAdvance + req.amount) * 100) / 100;
+      }
+
+      await db.transaction('rw', [db.customers, db.udharLedger], async () => {
+        await db.customers.update(targetCust.id!, {
+          outstandingUdhar: newUdhar,
+          advanceBalance: newAdvance,
+          updatedAt: now,
+        });
+
+        await db.udharLedger.add({
+          customerId: targetCust.id!,
+          customerName: targetCust.name,
+          customerPhone: targetCust.phone,
+          type: 'repayment',
+          amount: req.amount,
+          balanceAfter: newUdhar,
+          paymentMethod: 'upi',
+          notes: `[Approved ${req.requestType === 'advance' ? 'Advance' : 'Udhar UPI'}] UTR: ${req.utrRef}${req.notes ? ` (${req.notes})` : ''}`,
+          date: now,
+        });
+      });
+
+      const statusRes = await updateCustomerPaymentRequestStatus(req.id, 'approved');
+      if (!statusRes.success) {
+        alert(`Local balance updated, but cloud request status update warned: ${statusRes.error}`);
+      }
+
+      setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
+      triggerBackgroundCloudSync(150);
+      alert(
+        `✅ Approved ${formatINR(req.amount)} for ${targetCust.name}!\nNew Udhaar: ${formatINR(newUdhar)} | Advance: ${formatINR(newAdvance)}`
+      );
+    } finally {
+      setProcessingRequestId(null);
+    }
+  };
+
+  const handleRejectRequest = async (req: CustomerPaymentRequest) => {
+    if (processingRequestId) return;
+    if (!window.confirm(`Reject ${formatINR(req.amount)} request (UTR: ${req.utrRef}) from ${req.customerName}? Balance will NOT change.`)) {
+      return;
+    }
+    setProcessingRequestId(req.id);
+    try {
+      const res = await updateCustomerPaymentRequestStatus(req.id, 'rejected');
+      if (res.success) {
+        setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
+      } else {
+        alert(`Could not reject request: ${res.error}`);
+      }
+    } finally {
+      setProcessingRequestId(null);
+    }
+  };
 
   // Total outstanding udhar
   const totalUdhar = useMemo(() => {
@@ -178,6 +285,16 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <button
+              onClick={loadPendingRequests}
+              disabled={isLoadingRequests}
+              className="px-4 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-full font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+              title="Check new customer UPI / Advance approvals"
+            >
+              <span className={`material-symbols-outlined text-[16px] ${isLoadingRequests ? 'animate-spin' : ''}`}>sync</span>
+              <span>{pendingRequests.length > 0 ? `${pendingRequests.length} Pending Approvals` : 'Check UPI Requests'}</span>
+            </button>
+
+            <button
               onClick={() => {
                 setAdjustingCustomer(activeCustomer || null);
                 setIsAdjustModalOpen(true);
@@ -214,6 +331,79 @@ export const UdharKhataView: React.FC<Props> = ({ settings, setActiveTab, onInsp
           </div>
         </div>
       </div>
+
+      {/* 1.5 Pending Online Customer Advance / Udhaar Payment Approvals */}
+      {pendingRequests.length > 0 && (
+        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[20px] text-amber-800">verified</span>
+              <div>
+                <h3 className="text-sm font-black text-amber-950">
+                  Pending Customer Payment Approvals ({pendingRequests.length})
+                </h3>
+                <p className="text-[11px] text-amber-800">
+                  Check your UPI app / Bank SMS first. Customer accounts are NOT credited until you click Approve.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {pendingRequests.map((req) => (
+              <div
+                key={req.id}
+                className="bg-white rounded-xl p-3 border border-amber-200 flex flex-col justify-between gap-2.5 shadow-2xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-black text-slate-900">{req.customerName}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase ${
+                          req.requestType === 'advance'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        {req.requestType === 'advance' ? 'Advance Deposit' : 'Udhar Pay'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 font-mono mt-0.5">
+                      UTR: <strong>{req.utrRef}</strong> • {formatDateTime(req.createdAt)}
+                    </p>
+                    {req.notes && (
+                      <p className="text-[11px] text-slate-500 italic mt-0.5">{req.notes}</p>
+                    )}
+                  </div>
+                  <span className="text-base font-black text-emerald-700 shrink-0">
+                    {formatINR(req.amount)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={processingRequestId === req.id}
+                    onClick={() => handleApproveRequest(req)}
+                    className="flex-1 py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    {processingRequestId === req.id ? 'Processing...' : '✓ Approve & Credit'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={processingRequestId === req.id}
+                    onClick={() => handleRejectRequest(req)}
+                    className="py-1.5 px-3 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 2. Main Grid: Left List (Debtors) & Right Ledger Details */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

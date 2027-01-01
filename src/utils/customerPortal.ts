@@ -129,6 +129,7 @@ export interface SafePortalCustomer {
   totalSpending: number;
   lastPurchaseDate?: string;
   outstandingUdhar: number;
+  advanceBalance: number;
 }
 
 export interface SafePortalInvoiceItem {
@@ -171,11 +172,23 @@ export interface SafePortalUdharEntry {
   date: string;
 }
 
+export interface SafePortalPaymentRequest {
+  id: number;
+  requestType: 'advance' | 'udhar';
+  amount: number;
+  utrRef: string;
+  notes?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  reviewedAt?: string;
+}
+
 export interface CustomerPortalPayload {
   store: SafePortalStoreInfo;
   customer: SafePortalCustomer;
   invoices: SafePortalInvoice[];
   ledger: SafePortalUdharEntry[];
+  paymentRequests: SafePortalPaymentRequest[];
   source: 'cloud' | 'local';
   refreshedAt: string;
 }
@@ -214,6 +227,7 @@ export function sanitizeCustomerForPortal(cust: Customer, loginUsername?: string
     totalSpending: cust.totalSpending || 0,
     lastPurchaseDate: cust.lastPurchaseDate,
     outstandingUdhar: cust.outstandingUdhar || 0,
+    advanceBalance: cust.advanceBalance || 0,
   };
 }
 
@@ -466,6 +480,7 @@ export async function authenticateAndLoadCustomerPortal(
             const store = sanitizeStoreForPortal(rpcData.store as StoreSettings | undefined);
             const rawInvoices = (rpcData.invoices || []) as Invoice[];
             const rawLedger = (rpcData.ledger || []) as UdharEntry[];
+            const rawRequests = (rpcData.paymentRequests || []) as SafePortalPaymentRequest[];
 
             const sortedInvoices = [...rawInvoices]
               .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
@@ -481,6 +496,7 @@ export async function authenticateAndLoadCustomerPortal(
                 customer: sanitizeCustomerForPortal(cust, username),
                 invoices: sortedInvoices,
                 ledger: sortedLedger,
+                paymentRequests: rawRequests,
                 source: 'cloud',
                 refreshedAt: new Date().toISOString(),
               },
@@ -566,6 +582,7 @@ export async function authenticateAndLoadCustomerPortal(
                   customer: sanitizeCustomerForPortal(matched, username),
                   invoices: customerInvoices,
                   ledger: customerLedger,
+                  paymentRequests: [],
                   source: 'cloud',
                   refreshedAt: new Date().toISOString(),
                 },
@@ -610,6 +627,7 @@ export async function authenticateAndLoadCustomerPortal(
           customer: sanitizeCustomerForPortal(matchedLocal, username),
           invoices: customerInvoices,
           ledger: sortedLedger,
+          paymentRequests: [],
           source: 'local',
           refreshedAt: new Date().toISOString(),
         },
@@ -641,4 +659,85 @@ export async function authenticateAndLoadCustomerPortal(
     success: false,
     error: 'Session expired or customer record changed. Please sign in again.',
   };
+}
+
+/**
+ * Submits a Customer Advance / Udhaar UPI Payment request for Shop Owner verification.
+ * NEVER updates customer account balances directly — balance updates ONLY after Shop Owner approval.
+ */
+export async function submitCustomerPortalPaymentRequest(params: {
+  requestType: 'advance' | 'udhar';
+  amount: number;
+  utrRef: string;
+  notes?: string;
+}): Promise<{ success: boolean; needsSqlSetup?: boolean; message: string }> {
+  const sess = loadCustomerPortalSession();
+  if (!sess) {
+    return { success: false, message: 'Session expired. Please sign in again.' };
+  }
+
+  const cleanAmt = Math.round((Number(params.amount) || 0) * 100) / 100;
+  const cleanUtr = params.utrRef.trim().replace(/[^a-zA-Z0-9\-_]/g, '');
+
+  if (cleanAmt <= 0 || cleanAmt > 100000) {
+    return { success: false, message: 'Enter a valid amount between ₹1 and ₹1,00,000.' };
+  }
+  if (cleanUtr.length < 6) {
+    return {
+      success: false,
+      message: 'Please enter the 12-digit UPI Ref / UTR number (minimum 6 characters).',
+    };
+  }
+
+  if (!isOnline()) {
+    return {
+      success: false,
+      message: 'Device is offline. Send payment confirmation on WhatsApp to Mohit Kirana.',
+    };
+  }
+
+  const client = getCustomerPortalSupabaseClient();
+  if (!client) {
+    return { success: false, message: 'Cloud connection unavailable.' };
+  }
+
+  try {
+    const { data, error } = await client.rpc('submit_customer_payment_request', {
+      p_username: sess.username,
+      p_pin: sess.pin,
+      p_request_type: params.requestType,
+      p_amount: cleanAmt,
+      p_utr: cleanUtr,
+      p_notes: (params.notes || '').trim(),
+    });
+
+    if (error) {
+      const msgLower = (error.message || '').toLowerCase();
+      if (error.code === 'PGRST202' || error.code === '42883' || msgLower.includes('submit_customer_payment_request')) {
+        return {
+          success: false,
+          needsSqlSetup: true,
+          message: 'Please notify Mohit Kirana on WhatsApp so the shopkeeper can approve and add this payment.',
+        };
+      }
+      return { success: false, message: error.message || 'Could not submit payment request.' };
+    }
+
+    if (data && data.submitted) {
+      return {
+        success: true,
+        message: 'Payment submitted! It will reflect in your account only after Mohit Kirana approves it.',
+      };
+    }
+
+    return {
+      success: false,
+      message: (data && data.error) || 'Failed to submit payment request.',
+    };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : 'Submission failed.',
+    };
+  }
 }

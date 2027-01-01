@@ -497,6 +497,11 @@ export const CustomerManagementView: React.FC<Props> = ({
                     <span className="text-[10px] text-[#707971] block font-medium">
                       {hasUdhar ? 'Udhar Due' : 'Paid Clear'}
                     </span>
+                    {(cust.advanceBalance || 0) > 0 && (
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        Adv: {formatINR(cust.advanceBalance || 0)}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -642,6 +647,11 @@ export const CustomerManagementView: React.FC<Props> = ({
                 <span className="text-sm font-black text-red-600">
                   {formatINR(selectedProfileCustomer.outstandingUdhar)}
                 </span>
+                {(selectedProfileCustomer.advanceBalance || 0) > 0 && (
+                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 block mt-0.5">
+                    Advance: {formatINR(selectedProfileCustomer.advanceBalance || 0)}
+                  </span>
+                )}
               </div>
 
               {(() => {

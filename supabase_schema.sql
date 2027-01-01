@@ -108,14 +108,36 @@ CREATE TABLE IF NOT EXISTS portal_login_attempts (
 );
 ALTER TABLE portal_login_attempts ENABLE ROW LEVEL SECURITY;
 
+-- Customer Advance / Udhaar UPI Payment Requests (Pending Shop Owner Approval)
+CREATE TABLE IF NOT EXISTS customer_payment_requests (
+  id BIGSERIAL PRIMARY KEY,
+  customer_id BIGINT NOT NULL,
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT,
+  portal_username TEXT NOT NULL,
+  request_type TEXT NOT NULL DEFAULT 'advance' CHECK (request_type IN ('advance', 'udhar')),
+  amount NUMERIC NOT NULL CHECK (amount > 0),
+  utr_ref TEXT NOT NULL,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reviewed_at TIMESTAMPTZ
+);
+ALTER TABLE customer_payment_requests ENABLE ROW LEVEL SECURITY;
+
 -- ====================================================================
 -- PRIORITY 1 SECURITY LOCKDOWN (Zero Data Loss, Owner Auth Only)
 -- IMPORTANT: Before running this block, create your Owner user in
 -- Supabase Dashboard -> Authentication -> Users, then sign in inside
 -- App Settings -> Cloud Owner Auth! Existing rows stay 100% intact.
 -- ====================================================================
-REVOKE ALL ON TABLE store_settings, products, customers, invoices, udhar_ledger, stock_movements, suppliers, purchases, portal_login_attempts FROM anon;
-GRANT ALL ON TABLE store_settings, products, customers, invoices, udhar_ledger, stock_movements, suppliers, purchases TO authenticated;
+REVOKE ALL ON TABLE store_settings, products, customers, invoices, udhar_ledger, stock_movements, suppliers, purchases, portal_login_attempts, customer_payment_requests FROM anon;
+GRANT ALL ON TABLE store_settings, products, customers, invoices, udhar_ledger, stock_movements, suppliers, purchases, customer_payment_requests TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+
+DROP POLICY IF EXISTS "Public access customer_payment_requests" ON customer_payment_requests;
+DROP POLICY IF EXISTS "Owner auth customer_payment_requests" ON customer_payment_requests;
+CREATE POLICY "Owner auth customer_payment_requests" ON customer_payment_requests FOR ALL TO authenticated USING ((SELECT auth.uid()) IS NOT NULL) WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public access store_settings" ON store_settings;
 DROP POLICY IF EXISTS "Owner auth store_settings" ON store_settings;
@@ -206,6 +228,7 @@ DECLARE
   v_store JSONB;
   v_invoices JSONB;
   v_ledger JSONB;
+  v_requests JSONB;
 BEGIN
   IF LENGTH(v_user) < 4 OR RIGHT(v_user, 3) <> 'mkb' OR LENGTH(v_pin) <> 4 THEN
     RETURN jsonb_build_object('found', FALSE);
@@ -302,15 +325,123 @@ BEGIN
   FROM udhar_ledger u
   WHERE u.customer_id = v_cust.id;
 
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', r.id,
+        'requestType', r.request_type,
+        'amount', r.amount,
+        'utrRef', r.utr_ref,
+        'notes', COALESCE(r.notes, ''),
+        'status', r.status,
+        'createdAt', r.created_at,
+        'reviewedAt', r.reviewed_at
+      )
+      ORDER BY r.created_at DESC
+    ),
+    '[]'::JSONB
+  ) INTO v_requests
+  FROM (
+    SELECT * FROM customer_payment_requests
+    WHERE customer_id = v_cust.id
+    ORDER BY created_at DESC
+    LIMIT 20
+  ) r;
+
   RETURN jsonb_build_object(
     'found', TRUE,
     'store', v_store,
     'customer', (v_cust.data - 'notes' - 'communicationConsent') || jsonb_build_object('id', v_cust.id),
     'invoices', v_invoices,
-    'ledger', v_ledger
+    'ledger', v_ledger,
+    'paymentRequests', v_requests
   );
 END;
 $$;
 
 REVOKE ALL ON FUNCTION public.customer_portal_login(TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.customer_portal_login(TEXT, TEXT) TO anon, authenticated;
+
+-- ====================================================================
+-- CUSTOMER PAYMENT REQUEST RPC (Advance / Udhaar UPI Submission)
+-- Only logs a 'pending' verification ticket. Customer account balance
+-- NEVER changes until the authenticated Shop Owner clicks Approve!
+-- ====================================================================
+CREATE OR REPLACE FUNCTION public.submit_customer_payment_request(
+  p_username TEXT,
+  p_pin TEXT,
+  p_request_type TEXT,
+  p_amount NUMERIC,
+  p_utr TEXT,
+  p_notes TEXT DEFAULT ''
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user TEXT := LOWER(REGEXP_REPLACE(COALESCE(p_username, ''), '[^a-zA-Z0-9]', '', 'g'));
+  v_pin  TEXT := REGEXP_REPLACE(COALESCE(p_pin, ''), '[^0-9]', '', 'g');
+  v_type TEXT := CASE WHEN LOWER(COALESCE(p_request_type, '')) = 'udhar' THEN 'udhar' ELSE 'advance' END;
+  v_utr  TEXT := REGEXP_REPLACE(TRIM(COALESCE(p_utr, '')), '[^a-zA-Z0-9\-_]', '', 'g');
+  v_amt  NUMERIC := ROUND(COALESCE(p_amount, 0), 2);
+  v_attempt RECORD;
+  v_cust RECORD;
+  v_new_id BIGINT;
+BEGIN
+  IF LENGTH(v_user) < 4 OR RIGHT(v_user, 3) <> 'mkb' OR LENGTH(v_pin) <> 4 THEN
+    RETURN jsonb_build_object('submitted', FALSE, 'error', 'Invalid customer credentials.');
+  END IF;
+
+  IF v_amt <= 0 OR v_amt > 100000 THEN
+    RETURN jsonb_build_object('submitted', FALSE, 'error', 'Enter a valid amount between ₹1 and ₹1,00,000.');
+  END IF;
+
+  IF LENGTH(v_utr) < 6 THEN
+    RETURN jsonb_build_object('submitted', FALSE, 'error', 'Enter a valid UPI Ref / UTR number (at least 6 characters).');
+  END IF;
+
+  SELECT * INTO v_attempt FROM portal_login_attempts WHERE username = v_user;
+  IF FOUND AND v_attempt.locked_until IS NOT NULL AND v_attempt.locked_until > NOW() THEN
+    RETURN jsonb_build_object('submitted', FALSE, 'error', 'Too many failed attempts. Please wait and try again.');
+  END IF;
+
+  SELECT c.* INTO v_cust
+  FROM customers c
+  WHERE LENGTH(REGEXP_REPLACE(COALESCE(c.phone, ''), '[^0-9]', '', 'g')) >= 4
+    AND RIGHT(REGEXP_REPLACE(COALESCE(c.phone, ''), '[^0-9]', '', 'g'), 4) = v_pin
+    AND (
+      LOWER(REGEXP_REPLACE(SPLIT_PART(TRIM(c.name), ' ', 1), '[^a-zA-Z0-9]', '', 'g')) || 'mkb' = v_user
+      OR LOWER(REGEXP_REPLACE(TRIM(c.name), '[^a-zA-Z0-9]', '', 'g')) || 'mkb' = v_user
+    )
+  ORDER BY COALESCE((c.data->>'purchaseCount')::INT, 0) DESC, c.id DESC
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('submitted', FALSE, 'error', 'Customer authentication failed.');
+  END IF;
+
+  INSERT INTO customer_payment_requests (
+    customer_id, customer_name, customer_phone, portal_username,
+    request_type, amount, utr_ref, notes, status
+  )
+  VALUES (
+    v_cust.id,
+    v_cust.name,
+    v_cust.phone,
+    v_user,
+    v_type,
+    v_amt,
+    v_utr,
+    LEFT(TRIM(COALESCE(p_notes, '')), 180),
+    'pending'
+  )
+  RETURNING id INTO v_new_id;
+
+  RETURN jsonb_build_object('submitted', TRUE, 'id', v_new_id, 'status', 'pending');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.submit_customer_payment_request(TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.submit_customer_payment_request(TEXT, TEXT, TEXT, NUMERIC, TEXT, TEXT) TO anon, authenticated;
