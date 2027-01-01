@@ -23,6 +23,12 @@ import {
 import type { StoreSettings } from '../types';
 import { safeStorage } from '../utils/storage';
 import {
+  HIGH_AMOUNT_PAYEE_NAME,
+  HIGH_AMOUNT_QR_IMAGE,
+  HIGH_AMOUNT_QR_THRESHOLD,
+  HIGH_AMOUNT_UPI_ID,
+} from '../utils/upiQr';
+import {
   Settings,
   Store,
   Printer,
@@ -591,24 +597,47 @@ Developer       : This app made by Nahata Software's
             </div>
 
             {/* Store UPI QR Code Preview */}
-            <div className="space-y-1 sm:col-span-2 bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center gap-4">
-              <div className="w-24 h-24 p-1 bg-white rounded-xl border border-slate-300 dark:border-slate-600 shadow-xs shrink-0 flex items-center justify-center">
-                <img
-                  src={settings.upiQrCode || '/upi-qr.png'}
-                  alt="Store UPI QR Code"
-                  className="w-full h-full object-contain"
-                />
+            <div className="space-y-2 sm:col-span-2 bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
+              <div className="flex flex-col sm:flex-row items-center gap-4">
+                <div className="w-24 h-24 p-1 bg-white rounded-xl border border-slate-300 dark:border-slate-600 shadow-xs shrink-0 flex items-center justify-center">
+                  <img
+                    src={settings.upiQrCode || '/upi-qr.png'}
+                    alt="Store UPI QR Code"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="space-y-1 text-center sm:text-left">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                    Store UPI QR Code (Payments ≤ ₹{HIGH_AMOUNT_QR_THRESHOLD})
+                  </span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Used when bill / payment is ₹{HIGH_AMOUNT_QR_THRESHOLD} or less.
+                  </p>
+                  <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-mono font-semibold">
+                    UPI ID: {upiId || 'mohitkirana7600@ybl'}
+                  </p>
+                </div>
               </div>
-              <div className="space-y-1 text-center sm:text-left">
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
-                  Active PhonePe UPI QR Code
-                </span>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  This QR code is automatically shown on-screen during online billing and printed on customer receipts.
-                </p>
-                <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-mono font-semibold">
-                  UPI ID: {upiId || 'mohitkirana7600@ybl'}
-                </p>
+
+              <div className="pt-2.5 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center gap-4">
+                <div className="w-20 h-20 p-1 bg-white rounded-xl border border-indigo-300 dark:border-indigo-700 shadow-xs shrink-0 flex items-center justify-center">
+                  <img
+                    src={HIGH_AMOUNT_QR_IMAGE}
+                    alt={`${HIGH_AMOUNT_PAYEE_NAME} UPI QR Code`}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="space-y-0.5 text-center sm:text-left">
+                  <span className="text-xs font-bold text-indigo-800 dark:text-indigo-300 block">
+                    Active QR for Payments &gt; ₹{HIGH_AMOUNT_QR_THRESHOLD}: {HIGH_AMOUNT_PAYEE_NAME}
+                  </span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Shown automatically in POS Billing, Customer Receipts &amp; Customer Portal for every payment above ₹{HIGH_AMOUNT_QR_THRESHOLD}.
+                  </p>
+                  <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-mono font-semibold">
+                    UPI ID: {HIGH_AMOUNT_UPI_ID}
+                  </p>
+                </div>
               </div>
             </div>
 

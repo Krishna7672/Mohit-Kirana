@@ -22,6 +22,7 @@ import { UpdatePreviousUdharModal } from '../components/UpdatePreviousUdharModal
 import { CustomerPurchaseHistoryModal } from '../components/CustomerPurchaseHistoryModal';
 import { safeStorage } from '../utils/storage';
 import { playPaymentConfirmationSound, unlockPaymentAudio } from '../utils/paymentSound';
+import { resolveUpiPaymentDetails } from '../utils/upiQr';
 import {
   loadAllProductShortcuts,
   saveProductShortcut,
@@ -628,6 +629,12 @@ export const POSBillingView: React.FC<Props> = ({
   }, [selectedCustomer, useAdvanceBalance, availableAdvance, grandTotal]);
 
   const netAfterAdvance = Math.max(0, Math.round((grandTotal - advanceUsed) * 100) / 100);
+  const resolvedPosUpi = resolveUpiPaymentDetails(
+    netAfterAdvance,
+    settings.upiId,
+    settings.upiQrCode,
+    settings.shopName
+  );
 
   // Payment Breakdown
   const { paidAmount, udharAmount } = useMemo(() => {
@@ -1850,7 +1857,7 @@ export const POSBillingView: React.FC<Props> = ({
                     >
                       <div className="w-36 h-36 p-1.5 bg-white rounded-xl border-2 border-indigo-400 dark:border-indigo-500 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform">
                         <img
-                          src={settings.upiQrCode || '/upi-qr.png'}
+                          src={resolvedPosUpi.qrImage}
                           alt="Scan & Pay UPI QR"
                           className="w-full h-full object-contain"
                         />
@@ -1866,8 +1873,13 @@ export const POSBillingView: React.FC<Props> = ({
                       <span className="text-xl font-black text-slate-900 dark:text-white">
                         {formatINR(netAfterAdvance)}
                       </span>
+                      {resolvedPosUpi.isHighAmount && (
+                        <p className="text-[10px] font-black text-indigo-700 dark:text-indigo-300">
+                          {resolvedPosUpi.payeeName}
+                        </p>
+                      )}
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                        UPI ID: {settings.upiId || 'mohitkirana7600@ybl'}
+                        UPI ID: {resolvedPosUpi.upiId}
                       </p>
                     </div>
                   </div>
@@ -2296,15 +2308,15 @@ export const POSBillingView: React.FC<Props> = ({
                 Amount To Pay / कुल भुगतान
               </span>
               <span className="text-3xl font-black text-indigo-700 dark:text-indigo-400 mt-1 block">
-                {formatINR(grandTotal)}
+                {formatINR(netAfterAdvance)}
               </span>
             </div>
 
             {/* Large QR Code Image */}
             <div className="w-56 h-56 p-2 bg-white rounded-2xl border-4 border-indigo-500 shadow-xl flex items-center justify-center">
               <img
-                src={settings.upiQrCode || '/upi-qr.png'}
-                alt="PhonePe QR Code"
+                src={resolvedPosUpi.qrImage}
+                alt="PhonePe / UPI QR Code"
                 className="w-full h-full object-contain"
               />
             </div>
@@ -2313,8 +2325,13 @@ export const POSBillingView: React.FC<Props> = ({
               <p className="text-xs font-black text-slate-900 dark:text-white">
                 Scan &amp; Pay using PhonePe, GPay, Paytm or Any UPI App
               </p>
+              {resolvedPosUpi.isHighAmount && (
+                <p className="text-[11px] font-black text-indigo-700 dark:text-indigo-300">
+                  Payee: {resolvedPosUpi.payeeName}
+                </p>
+              )}
               <p className="text-[11px] text-slate-500 font-mono">
-                UPI ID: {settings.upiId || 'mohitkirana7600@ybl'}
+                UPI ID: {resolvedPosUpi.upiId}
               </p>
             </div>
 

@@ -1,6 +1,7 @@
 import type { Invoice, Customer, StoreSettings, Purchase, Supplier } from '../types';
 import { formatINR, formatDate, cleanIndianPhoneNumber, formatQuantityWithSubUnit } from './formatters';
 import { generateCustomerPortalUsername, getCustomerPortalUrl } from './customerPortal';
+import { resolveUpiPaymentDetails } from './upiQr';
 
 function buildPortalFooterBlock(name?: string | null, phone?: string | null): string {
   const portalUrl = getCustomerPortalUrl(name, phone);
@@ -60,13 +61,19 @@ ${settings.phone ? `Contact: ${settings.phone}` : ''}${buildPortalFooterBlock(in
 }
 
 export function buildUdharReminderMessage(customer: Customer, settings: StoreSettings): string {
+  const resolvedUpi = resolveUpiPaymentDetails(
+    customer.outstandingUdhar,
+    settings.upiId,
+    settings.upiQrCode,
+    settings.shopName
+  );
   return `Namaste ${customer.name} ji,
 This is a gentle payment reminder from ${settings.shopName}.
 
 Your current outstanding Udhar balance is: ${formatINR(customer.outstandingUdhar)}.
 
 You can pay in store with Cash or via UPI:
-UPI ID: ${settings.upiId || settings.phone}
+UPI ID: ${resolvedUpi.upiId} (${resolvedUpi.payeeName})
 
 Contact us: ${settings.phone}
 Thank you for your business!${buildPortalFooterBlock(customer.name, customer.phone)}`;

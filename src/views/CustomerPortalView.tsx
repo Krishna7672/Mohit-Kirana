@@ -15,6 +15,7 @@ import {
 import { formatDate, formatDateTime, formatINR, formatQuantityWithSubUnit } from '../utils/formatters';
 import { getWhatsAppClickUrl } from '../utils/notifications';
 import { playPaymentConfirmationSound, unlockPaymentAudio } from '../utils/paymentSound';
+import { resolveUpiPaymentDetails } from '../utils/upiQr';
 import {
   Check,
   CheckCircle2,
@@ -133,20 +134,35 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
     };
   }, [initialUsername]);
 
+  const resolvedPayUpi = useMemo(() => {
+    const numericAmt = Math.max(
+      1,
+      Number(payAmount) || portalData?.customer.outstandingUdhar || 100
+    );
+    return resolveUpiPaymentDetails(
+      numericAmt,
+      portalData?.store.upiId,
+      portalData?.store.upiQrCode,
+      portalData?.store.shopName
+    );
+  }, [portalData, payAmount]);
+
   // Generate genuine scannable UPI QR Code whenever payment modal amount / UPI ID changes
   const activeUpiUrl = useMemo(() => {
     if (!portalData) return '';
     const numericAmt = Math.max(1, Number(payAmount) || portalData.customer.outstandingUdhar || 100);
     return buildCustomerUpiPayUrl({
-      upiId: portalData.store.upiId || 'mohitkirana7600@ybl',
-      shopName: portalData.store.shopName,
+      upiId: resolvedPayUpi.upiId,
+      shopName: resolvedPayUpi.payeeName,
       amount: numericAmt,
       username: portalData.customer.username,
     });
-  }, [portalData, payAmount]);
+  }, [portalData, payAmount, resolvedPayUpi]);
 
   useEffect(() => {
-    if (!isPayModalOpen || !activeUpiUrl) return;
+    if (!isPayModalOpen || !activeUpiUrl || resolvedPayUpi.isHighAmount) {
+      return;
+    }
     let cancelled = false;
     QRCode.toDataURL(activeUpiUrl, {
       width: 240,
@@ -163,7 +179,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
     return () => {
       cancelled = true;
     };
-  }, [isPayModalOpen, activeUpiUrl]);
+  }, [isPayModalOpen, activeUpiUrl, resolvedPayUpi.isHighAmount]);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -297,7 +313,7 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
   };
 
   const handleCopyUpiId = () => {
-    const upi = portalData?.store.upiId || '';
+    const upi = resolvedPayUpi.upiId;
     if (!upi) return;
     navigator.clipboard?.writeText(upi).catch(() => {});
     setCopiedUpi(true);
@@ -1233,23 +1249,34 @@ export const CustomerPortalView: React.FC<Props> = ({ initialUsername = '' }) =>
             {payMode === 'upi' ? (
               <>
                 <div className="bg-emerald-50/60 border-2 border-emerald-700/30 rounded-2xl p-3.5 flex flex-col items-center text-center">
-                  <p className="text-xs font-extrabold text-[#003820] mb-2">
+                  <p className="text-xs font-extrabold text-[#003820] mb-1">
                     Scan with PhonePe / GPay / Paytm / BHIM
                   </p>
-                  <div className="w-40 h-40 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-center">
-                    {upiQrDataUrl ? (
-                      <img src={upiQrDataUrl} alt="Dynamic UPI Payment QR" className="w-full h-full object-contain" />
-                    ) : (
-                      <img
-                        src={store.upiQrCode || '/upi-qr.png'}
-                        alt="Store UPI QR"
-                        className="w-full h-full object-contain"
-                      />
-                    )}
+                  {resolvedPayUpi.isHighAmount && (
+                    <span className="text-[10px] font-black text-indigo-800 bg-indigo-100 px-2.5 py-0.5 rounded-full mb-2">
+                      Pay to: {resolvedPayUpi.payeeName}
+                    </span>
+                  )}
+                  <div className="w-44 h-44 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-center">
+                    <img
+                      src={
+                        resolvedPayUpi.isHighAmount
+                          ? resolvedPayUpi.qrImage
+                          : upiQrDataUrl || resolvedPayUpi.qrImage
+                      }
+                      alt={
+                        resolvedPayUpi.isHighAmount
+                          ? `${resolvedPayUpi.payeeName} UPI QR`
+                          : 'Dynamic UPI Payment QR'
+                      }
+                      className="w-full h-full object-contain"
+                    />
                   </div>
 
                   <div className="mt-2.5 flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-emerald-200">
-                    <span className="text-xs font-mono font-extrabold text-emerald-900">{store.upiId}</span>
+                    <span className="text-xs font-mono font-extrabold text-emerald-900">
+                      {resolvedPayUpi.upiId}
+                    </span>
                     <button
                       type="button"
                       onClick={handleCopyUpiId}

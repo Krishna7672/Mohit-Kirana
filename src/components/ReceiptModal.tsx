@@ -8,6 +8,7 @@ import {
   getCustomerPortalUrl,
   getShortCustomerPortalDisplayUrl,
 } from '../utils/customerPortal';
+import { resolveUpiPaymentDetails } from '../utils/upiQr';
 import { ReturnProductModal } from './ReturnProductModal';
 import {
   X,
@@ -72,6 +73,12 @@ export const ReceiptModal: React.FC<Props> = ({
 
   if (!isOpen || !invoice) return null;
 
+  const resolvedReceiptUpi = resolveUpiPaymentDetails(
+    invoice.totalAmount,
+    settings.upiId,
+    settings.upiQrCode,
+    settings.shopName
+  );
   const targetPhone = customPhone || invoice.customerPhone || '';
   const receiptMessage = buildReceiptMessage(invoice, settings);
 
@@ -310,17 +317,17 @@ export const ReceiptModal: React.FC<Props> = ({
                 <p className="text-[10px] text-slate-600 leading-tight">
                   {settings.receiptFooter || 'Thank you for shopping at Mohit Kirana!'}
                 </p>
-                {settings.upiId && (
+                {resolvedReceiptUpi.upiId && (
                   <p className="text-[9px] text-slate-500 mt-1">
-                    Pay UPI: {settings.upiId}
+                    Pay UPI: {resolvedReceiptUpi.upiId}
                   </p>
                 )}
-                {/* Store PhonePe UPI QR Code on Bill */}
+                {/* Store / Above ₹3 UPI QR Code on Bill */}
                 <div className="my-2 pt-1 flex flex-col items-center justify-center text-center">
                   <div className="w-24 h-24 bg-white p-1 rounded-lg border border-slate-300 shadow-xs flex items-center justify-center">
                     <img
-                      src={settings.upiQrCode || '/upi-qr.png'}
-                      alt="PhonePe UPI QR"
+                      src={resolvedReceiptUpi.qrImage}
+                      alt="UPI Payment QR"
                       className="w-full h-full object-contain"
                     />
                   </div>
@@ -491,14 +498,14 @@ export const ReceiptModal: React.FC<Props> = ({
                   <div className="flex items-center gap-3">
                     <div className="w-20 h-20 p-1 bg-white border border-slate-300 rounded-lg shrink-0 flex items-center justify-center">
                       <img
-                        src={settings.upiQrCode || '/upi-qr.png'}
+                        src={resolvedReceiptUpi.qrImage}
                         alt="UPI QR Code"
                         className="w-full h-full object-contain"
                       />
                     </div>
                     <div>
                       <p className="text-xs font-black text-slate-800">Scan &amp; Pay via PhonePe / Any UPI</p>
-                      <p className="text-[11px] text-slate-600 font-mono">UPI ID: {settings.upiId || 'mohitkirana7600@ybl'}</p>
+                      <p className="text-[11px] text-slate-600 font-mono">UPI ID: {resolvedReceiptUpi.upiId}</p>
                       <p className="text-[10px] text-slate-400">Accepted: PhonePe, GPay, Paytm, BHIM</p>
                     </div>
                   </div>
